@@ -76,9 +76,46 @@ const TABLES = [
   'reviews',
   'support_tickets',
   'document_access_logs',
+  'service_categories',
+  'services',
+  'service_fields',
+  'service_options',
+  'shop_service_pricing',
+  'shop_service_options',
+  'order_items',
+  'order_specifications',
+  'order_files',
 ];
 
 const RELATIONSHIPS = [
+  // service_categories <-> services
+  { type: 'array', table: 'service_categories', name: 'services', refTable: 'services', refCol: 'category_id' },
+  { type: 'object', table: 'services', name: 'category', fk: 'category_id' },
+
+  // services <-> fields, options
+  { type: 'array', table: 'services', name: 'fields', refTable: 'service_fields', refCol: 'service_id' },
+  { type: 'object', table: 'service_fields', name: 'service', fk: 'service_id' },
+  { type: 'array', table: 'service_fields', name: 'options', refTable: 'service_options', refCol: 'service_field_id' },
+  { type: 'object', table: 'service_options', name: 'field', fk: 'service_field_id' },
+
+  // shop_services <-> services, shop_service_pricing, shop_service_options
+  { type: 'object', table: 'shop_services', name: 'master_service', fk: 'service_id' },
+  { type: 'array', table: 'shop_services', name: 'tiered_pricing', refTable: 'shop_service_pricing', refCol: 'shop_service_id' },
+  { type: 'object', table: 'shop_service_pricing', name: 'shop_service', fk: 'shop_service_id' },
+  { type: 'array', table: 'shop_services', name: 'custom_options', refTable: 'shop_service_options', refCol: 'shop_service_id' },
+  { type: 'object', table: 'shop_service_options', name: 'shop_service', fk: 'shop_service_id' },
+  { type: 'object', table: 'shop_service_options', name: 'master_option', fk: 'service_option_id' },
+
+  // orders <-> items, specifications, files
+  { type: 'object', table: 'orders', name: 'service', fk: 'service_id' },
+  { type: 'array', table: 'orders', name: 'items', refTable: 'order_items', refCol: 'order_id' },
+  { type: 'object', table: 'order_items', name: 'order', fk: 'order_id' },
+  { type: 'object', table: 'order_items', name: 'service', fk: 'service_id' },
+  { type: 'array', table: 'orders', name: 'specifications_list', refTable: 'order_specifications', refCol: 'order_id' },
+  { type: 'object', table: 'order_specifications', name: 'order', fk: 'order_id' },
+  { type: 'array', table: 'orders', name: 'order_files', refTable: 'order_files', refCol: 'order_id' },
+  { type: 'object', table: 'order_files', name: 'order', fk: 'order_id' },
+
   // shops <-> profiles
   { type: 'object', table: 'shops', name: 'owner', fk: 'owner_id' },
   { type: 'array', table: 'profiles', name: 'shops', refTable: 'shops', refCol: 'owner_id' },

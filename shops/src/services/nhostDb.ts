@@ -1,5 +1,18 @@
 import { nhost } from './nhostClient';
-import type { Shop, Order, OrderStatus, BucketFile } from '../types/database';
+import type {
+  Shop,
+  Order,
+  OrderStatus,
+  BucketFile,
+  ServiceCategory,
+  MasterService,
+  ShopServiceOffering,
+  ShopServicePricingTier,
+} from '../types/database';
+import {
+  FALLBACK_SERVICE_CATEGORIES,
+  FALLBACK_SERVICES,
+} from './masterCatalog';
 
 /**
  * Converts a shop name into a valid Nhost Storage bucket slug
@@ -1220,3 +1233,360 @@ export async function deleteShopAndData(
     };
   }
 }
+
+// ==============================================================================
+// SERVICES & PRICING MANAGEMENT FOR SHOPS
+// ==============================================================================
+
+/**
+ * Fetches the master catalog along with this shop's configured service offerings.
+ */
+export async function fetchShopServiceCatalog(shopId: string): Promise<{
+  categories: ServiceCategory[];
+  services: MasterService[];
+  offerings: ShopServiceOffering[];
+}> {
+  // 1. Fetch master catalog
+  let categories: ServiceCategory[] = FALLBACK_SERVICE_CATEGORIES;
+  let services: MasterService[] = FALLBACK_SERVICES;
+
+  try {
+    const catalogRes = await nhost.graphql.request<{
+      service_categories: (ServiceCategory & { services?: MasterService[] })[];
+    }>({
+      query: `
+        query GetMasterCatalog {
+          service_categories(where: { is_active: { _eq: true } }, order_by: { display_order: asc }) {
+            id
+            name
+            slug
+            description
+            icon
+            display_order
+            is_active
+            services(where: { is_active: { _eq: true } }, order_by: { display_order: asc }) {
+              id
+              category_id
+              name
+              slug
+              description
+              icon
+              pricing_model
+              is_popular
+              is_active
+              display_order
+              configuration
+              fields(order_by: { display_order: asc }) {
+                id
+                service_id
+                field_key
+                label
+                field_type
+                placeholder
+                default_value
+                is_required
+                validation_rules
+                conditional_rules
+                display_order
+                help_text
+                options(order_by: { display_order: asc }) {
+                  id
+                  service_field_id
+                  label
+                  value
+                  default_price_impact
+                  display_order
+                  is_default
+                }
+              }
+            }
+          }
+        }
+      `,
+    });
+
+    if (catalogRes.body?.data?.service_categories?.length) {
+      const allServices: MasterService[] = [];
+      const cleanCategories = catalogRes.body.data.service_categories.map((c) => {
+        if (c.services && Array.isArray(c.services)) {
+          allServices.push(...c.services);
+        }
+        return {
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          description: c.description,
+          icon: c.icon,
+          display_order: c.display_order,
+          is_active: c.is_active,
+          created_at: c.created_at || new Date().toISOString(),
+          updated_at: c.updated_at || new Date().toISOString(),
+        };
+      });
+      if (allServices.length > 0) {
+        categories = cleanCategories;
+        services = allServices;
+      }
+    }
+  } catch (err) {
+    console.warn('Master catalog query skipped, using fallback master catalog:', err);
+  }
+
+  // 2. Fetch this shop's configured offerings
+  let offerings: ShopServiceOffering[] = [];
+  try {
+    const offeringsRes = await nhost.graphql.request<{
+      shop_services: ShopServiceOffering[];
+    }>({
+      query: `
+        query GetShopOfferings($shopId: uuid!) {
+          shop_services(where: { shop_id: { _eq: $shopId } }) {
+            id
+            shop_id
+            service_id
+            is_active
+            base_price
+            pricing_unit
+            min_order_quantity
+            estimated_turnaround_hours
+            supports_rush
+            rush_fee
+            rush_turnaround_hours
+            supports_delivery
+            delivery_fee
+            custom_notes
+            pricing_tiers(order_by: { tier_min_qty: asc }) {
+              id
+              shop_service_id
+              tier_min_qty
+              tier_max_qty
+              unit_price
+            }
+          }
+        }
+      `,
+      variables: { shopId },
+    });
+
+    if (offeringsRes.body?.data?.shop_services) {
+      offerings = offeringsRes.body.data.shop_services;
+    }
+  } catch (err) {
+    console.warn('Shop offerings query skipped:', err);
+  }
+
+  return { categories, services, offerings };
+}
+
+/**
+ * Upserts a shop service offering (enables service, updates price, turnaround, rush fee, delivery).
+ */
+export async function upsertShopServiceOffering(
+  shopId: string,
+  offering: Partial<ShopServiceOffering>
+): Promise<{ offering: ShopServiceOffering | null; error?: string }> {
+  try {
+    const isNew = !offering.id;
+
+    if (isNew) {
+      const insertRes = await nhost.graphql.request<{
+        insert_shop_services_one: ShopServiceOffering;
+      }>({
+        query: `
+          mutation InsertShopService(
+            $shopId: uuid!
+            $serviceId: uuid
+            $isActive: Boolean!
+            $basePrice: numeric!
+            $pricingUnit: String!
+            $minOrderQuantity: Int!
+            $estimatedTurnaroundHours: Int!
+            $supportsRush: Boolean!
+            $rushFee: numeric!
+            $rushTurnaroundHours: Int!
+            $supportsDelivery: Boolean!
+            $deliveryFee: numeric!
+            $customNotes: String
+          ) {
+            insert_shop_services_one(
+              object: {
+                shop_id: $shopId
+                service_id: $serviceId
+                is_active: $isActive
+                base_price: $basePrice
+                pricing_unit: $pricingUnit
+                min_order_quantity: $minOrderQuantity
+                estimated_turnaround_hours: $estimatedTurnaroundHours
+                supports_rush: $supportsRush
+                rush_fee: $rushFee
+                rush_turnaround_hours: $rushTurnaroundHours
+                supports_delivery: $supportsDelivery
+                delivery_fee: $deliveryFee
+                custom_notes: $customNotes
+              }
+            ) {
+              id
+              shop_id
+              service_id
+              is_active
+              base_price
+              pricing_unit
+              min_order_quantity
+              estimated_turnaround_hours
+              supports_rush
+              rush_fee
+              rush_turnaround_hours
+              supports_delivery
+              delivery_fee
+              custom_notes
+            }
+          }
+        `,
+        variables: {
+          shopId,
+          serviceId: offering.service_id,
+          isActive: offering.is_active ?? true,
+          basePrice: offering.base_price ?? 2.0,
+          pricingUnit: offering.pricing_unit || 'page',
+          minOrderQuantity: offering.min_order_quantity ?? 1,
+          estimatedTurnaroundHours: offering.estimated_turnaround_hours ?? 2,
+          supportsRush: Boolean(offering.supports_rush),
+          rushFee: offering.rush_fee ?? 0,
+          rushTurnaroundHours: offering.rush_turnaround_hours ?? 1,
+          supportsDelivery: Boolean(offering.supports_delivery),
+          deliveryFee: offering.delivery_fee ?? 0,
+          customNotes: offering.custom_notes || '',
+        },
+      });
+
+      return {
+        offering: insertRes.body?.data?.insert_shop_services_one || null,
+        error: insertRes.body?.errors?.[0]?.message,
+      };
+    } else {
+      const updateRes = await nhost.graphql.request<{
+        update_shop_services_by_pk: ShopServiceOffering;
+      }>({
+        query: `
+          mutation UpdateShopService(
+            $id: uuid!
+            $isActive: Boolean
+            $basePrice: numeric
+            $pricingUnit: String
+            $minOrderQuantity: Int
+            $estimatedTurnaroundHours: Int
+            $supportsRush: Boolean
+            $rushFee: numeric
+            $rushTurnaroundHours: Int
+            $supportsDelivery: Boolean
+            $deliveryFee: numeric
+            $customNotes: String
+          ) {
+            update_shop_services_by_pk(
+              pk_columns: { id: $id }
+              _set: {
+                is_active: $isActive
+                base_price: $basePrice
+                pricing_unit: $pricingUnit
+                min_order_quantity: $minOrderQuantity
+                estimated_turnaround_hours: $estimatedTurnaroundHours
+                supports_rush: $supportsRush
+                rush_fee: $rushFee
+                rush_turnaround_hours: $rushTurnaroundHours
+                supports_delivery: $supportsDelivery
+                delivery_fee: $deliveryFee
+                custom_notes: $customNotes
+              }
+            ) {
+              id
+              shop_id
+              service_id
+              is_active
+              base_price
+              pricing_unit
+              min_order_quantity
+              estimated_turnaround_hours
+              supports_rush
+              rush_fee
+              rush_turnaround_hours
+              supports_delivery
+              delivery_fee
+              custom_notes
+            }
+          }
+        `,
+        variables: {
+          id: offering.id,
+          isActive: offering.is_active,
+          basePrice: offering.base_price,
+          pricingUnit: offering.pricing_unit,
+          minOrderQuantity: offering.min_order_quantity,
+          estimatedTurnaroundHours: offering.estimated_turnaround_hours,
+          supportsRush: offering.supports_rush,
+          rushFee: offering.rush_fee,
+          rushTurnaroundHours: offering.rush_turnaround_hours,
+          supportsDelivery: offering.supports_delivery,
+          deliveryFee: offering.delivery_fee,
+          customNotes: offering.custom_notes,
+        },
+      });
+
+      return {
+        offering: updateRes.body?.data?.update_shop_services_by_pk || null,
+        error: updateRes.body?.errors?.[0]?.message,
+      };
+    }
+  } catch (err: any) {
+    return { offering: null, error: err?.message || 'Error saving service offering' };
+  }
+}
+
+/**
+ * Toggles a shop service active/inactive status quickly.
+ */
+export async function toggleShopServiceOfferingActive(
+  offeringId: string,
+  isActive: boolean
+): Promise<boolean> {
+  try {
+    const res = await nhost.graphql.request({
+      query: `
+        mutation ToggleShopService($id: uuid!, $isActive: Boolean!) {
+          update_shop_services_by_pk(
+            pk_columns: { id: $id }
+            _set: { is_active: $isActive }
+          ) {
+            id
+            is_active
+          }
+        }
+      `,
+      variables: { id: offeringId, isActive },
+    });
+    return !res.body?.errors?.length;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Deletes a shop service offering from this shop.
+ */
+export async function deleteShopServiceOffering(offeringId: string): Promise<boolean> {
+  try {
+    const res = await nhost.graphql.request({
+      query: `
+        mutation DeleteShopService($id: uuid!) {
+          delete_shop_services_by_pk(id: $id) {
+            id
+          }
+        }
+      `,
+      variables: { id: offeringId },
+    });
+    return !res.body?.errors?.length;
+  } catch {
+    return false;
+  }
+}
+

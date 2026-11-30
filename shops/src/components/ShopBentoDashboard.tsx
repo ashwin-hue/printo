@@ -19,6 +19,8 @@ import {
   Trash2,
   ArrowRight,
   Usb,
+  Sparkles,
+  SlidersHorizontal,
   X
 } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -32,6 +34,7 @@ import {
 } from '../utils/shopQr';
 import { OpenFreeMapPicker, type SelectedLocation } from './OpenFreeMapPicker';
 import { PrintDispatchModal } from './PrintDispatchModal';
+import { ShopServicesManager } from './ShopServicesManager';
 
 const AVAILABLE_SHOP_SERVICES = [
   'Laser Printing',
@@ -120,6 +123,7 @@ export function ShopBentoDashboard({
   const [verifyPasswordInput, setVerifyPasswordInput] = useState('');
   const [verifyingPwd, setVerifyingPwd] = useState(false);
   const [pwdError, setPwdError] = useState<string | null>(null);
+  const [dashboardView, setDashboardView] = useState<'queue' | 'services'>('queue');
 
   const [editName, setEditName] = useState(shop.shop_name || '');
   const [editDesc, setEditDesc] = useState(shop.description || '');
@@ -443,13 +447,30 @@ export function ShopBentoDashboard({
           
           <button
             type="button"
-            onClick={() => setCounterIdQuery('')}
-            className="h-10 px-3.5 rounded-full border border-black/25 bg-white hover:border-black transition-colors flex items-center gap-2 cursor-pointer"
+            onClick={() => setDashboardView('queue')}
+            className={`h-10 px-3.5 rounded-full border transition-colors flex items-center gap-2 cursor-pointer ${
+              dashboardView === 'queue'
+                ? 'bg-[#0F1115] text-white border-black shadow-xs'
+                : 'border-black/25 bg-white text-[#0F1115] hover:border-black'
+            }`}
           >
-            <span className="text-xs font-sans font-bold tracking-wide text-[#0F1115] uppercase">Print Jobs</span>
+            <span className="text-xs font-sans font-bold tracking-wide uppercase">Print Queue</span>
             <span className="px-2 py-0.5 rounded-full bg-[#FDE09B] text-xs font-sans font-bold tabular-nums text-[#0F1115]">
               {orders.length}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setDashboardView('services')}
+            className={`h-10 px-3.5 rounded-full border transition-colors flex items-center gap-2 cursor-pointer ${
+              dashboardView === 'services'
+                ? 'bg-[#D93200] text-white border-[#D93200] shadow-xs'
+                : 'border-black/25 bg-white text-[#0F1115] hover:border-black'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5 text-[#FF3B00]" />
+            <span className="text-xs font-sans font-bold tracking-wide uppercase">Services & Pricing</span>
           </button>
 
           <button
@@ -525,9 +546,12 @@ export function ShopBentoDashboard({
       </header>
 
       {/* ================================================================= */}
-      {/* ROW 3: MAIN 3-COLUMN BENTO GRID WORKSPACE                         */}
+      {/* ROW 3: MAIN WORKSPACE (SERVICES & PRICING vs LIVE PRINT QUEUE)   */}
       {/* ================================================================= */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0">
+      {dashboardView === 'services' ? (
+        <ShopServicesManager shop={shop} onClose={() => setDashboardView('queue')} />
+      ) : (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 flex-1 min-h-0">
         
         {/* --------------------------------------------------------------- */}
         {/* LEFT COLUMN: SHOP OVERVIEW CARD                                 */}
@@ -885,8 +909,18 @@ export function ShopBentoDashboard({
                   </div>
                 ))}
               </div>
-              <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-black text-white text-xs font-sans font-semibold tabular-nums">
-                {orders.length} total {orders.length === 1 ? 'order' : 'orders'}
+              <div className="flex items-center justify-between gap-2">
+                <div className="inline-flex items-center px-2.5 py-1 rounded-full bg-black text-white text-xs font-sans font-semibold tabular-nums">
+                  {orders.length} total {orders.length === 1 ? 'order' : 'orders'}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDashboardView('services')}
+                  className="px-2.5 py-1 rounded-full bg-black hover:bg-white hover:text-black text-white text-[11px] font-sans font-bold flex items-center gap-1 transition-colors cursor-pointer"
+                >
+                  <Sparkles className="w-3 h-3 text-[#FDE09B]" />
+                  <span>Manage 21+ Services →</span>
+                </button>
               </div>
             </div>
           </div>
@@ -971,6 +1005,7 @@ export function ShopBentoDashboard({
         </aside>
 
       </div>
+      )}
 
       {/* ================================================================= */}
       {/* UPDATE SHOP LOCATION MODAL (OpenFreeMap)                          */}

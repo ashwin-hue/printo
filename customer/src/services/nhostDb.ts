@@ -1,5 +1,18 @@
 import { nhost } from './nhostClient';
-import type { Shop, Order, Profile, Notification as CustomerNotification } from '../types/database';
+import type {
+  Shop,
+  Order,
+  Profile,
+  Notification as CustomerNotification,
+  ServiceCategory,
+  MasterService,
+  ShopServiceOffering,
+} from '../types/database';
+import type { PricingBreakdownItem } from './pricingEngine';
+import {
+  FALLBACK_SERVICE_CATEGORIES,
+  FALLBACK_SERVICES,
+} from './masterCatalog';
 
 /**
  * GraphQL & Storage helpers for Printo Customer Portal interacting with Nhost
@@ -705,3 +718,642 @@ export async function cleanupCustomerNotifiedOrders(ordersToDelete: Order[]): Pr
 
   return { deletedOrderIds, deletedFiles, permissionMissing };
 }
+
+// ==============================================================================
+// DYNAMIC SERVICE CATALOG & MARKETPLACE FUNCTIONS
+// ==============================================================================
+
+/**
+ * Fetches the categorized master service catalog with form field schemas.
+ * Falls back seamlessly to FALLBACK_SERVICE_CATEGORIES and FALLBACK_SERVICES
+ * if remote tables are undergoing migration or Hasura is initializing.
+ */
+export async function fetchMasterCatalog(): Promise<{
+  categories: ServiceCategory[];
+  services: MasterService[];
+}> {
+  try {
+    const query = `
+      query GetMasterCatalog {
+        service_categories(where: { is_active: { _eq: true } }, order_by: { display_order: asc }) {
+          id
+          name
+          slug
+          description
+          icon
+          display_order
+          is_active
+          services(where: { is_active: { _eq: true } }, order_by: { display_order: asc }) {
+            id
+            category_id
+            name
+            slug
+            description
+            icon
+            pricing_model
+            is_popular
+            is_active
+            display_order
+            configuration
+            fields(order_by: { display_order: asc }) {
+              id
+              service_id
+              field_key
+              label
+              field_type
+              placeholder
+              default_value
+              is_required
+              validation_rules
+              conditional_rules
+              display_order
+              help_text
+              options(order_by: { display_order: asc }) {
+                id
+                service_field_id
+                label
+                value
+                default_price_impact
+                display_order
+                is_default
+              }
+            }
+          }
+        }
+      }
+    `;
+
+    const res = await nhost.graphql.request<{
+      service_categories: (ServiceCategory & { services?: MasterService[] })[];
+    }>({ query });
+
+    const fetchedCategories = res.body?.data?.service_categories;
+
+    if (fetchedCategories && fetchedCategories.length > 0) {
+      const allServices: MasterService[] = [];
+      const cleanCategories: ServiceCategory[] = fetchedCategories.map((c) => {
+        if (c.services && Array.isArray(c.services)) {
+          allServices.push(...c.services);
+        }
+        return {
+          id: c.id,
+          name: c.name,
+          slug: c.slug,
+          description: c.description,
+          icon: c.icon,
+          display_order: c.display_order,
+          is_active: c.is_active,
+          created_at: c.created_at || new Date().toISOString(),
+          updated_at: c.updated_at || new Date().toISOString(),
+        };
+      });
+
+      if (allServices.length > 0) {
+        return { categories: cleanCategories, services: allServices };
+      }
+    }
+  } catch (err) {
+    console.warn('Remote service catalog query returned error, using local master catalog:', err);
+  }
+
+  return {
+    categories: FALLBACK_SERVICE_CATEGORIES,
+    services: FALLBACK_SERVICES,
+  };
+}
+
+/**
+ * Discovers nearby campus shops offering a specific service.
+ * Supports filtering by fulfillment type (pickup vs delivery) and sorting.
+ */
+export interface MarketplaceShopMatch {
+  shop: Shop;
+  offering: Partial<ShopServiceOffering>;
+  distanceKm: number;
+  distanceLabel: string;
+}
+
+export async function fetchShopsForMarketplaceService(
+  service: MasterService,
+  options?: {
+    userLat?: number;
+    userLng?: number;
+    fulfillmentType?: 'pickup' | 'delivery';
+  }
+): Promise<MarketplaceShopMatch[]> {
+  const allShops = await fetchShops();
+  const userLat = options?.userLat ?? 12.9716;
+  const userLng = options?.userLng ?? 77.5946;
+  const fulfillment = options?.fulfillmentType ?? 'pickup';
+
+  // Attempt to query shop_services from GraphQL
+  let shopOfferingsMap: Record<string, Partial<ShopServiceOffering>> = {};
+
+  try {
+    const query = `
+      query GetShopOfferingsForService($serviceId: uuid!) {
+        shop_services(
+          where: {
+            service_id: { _eq: $serviceId }
+            is_active: { _eq: true }
+          }
+        ) {
+          id
+          shop_id
+          service_id
+          is_active
+          base_price
+          pricing_unit
+          min_order_quantity
+          estimated_turnaround_hours
+          supports_rush
+          rush_fee
+          rush_turnaround_hours
+          supports_delivery
+          delivery_fee
+          pricing_tiers {
+            id
+            tier_min_qty
+            tier_max_qty
+            unit_price
+          }
+        }
+      }
+    `;
+
+    const res = await nhost.graphql.request<{
+      shop_services: ShopServiceOffering[];
+    }>({
+      query,
+      variables: { serviceId: service.id },
+    });
+
+    if (res.body?.data?.shop_services && res.body.data.shop_services.length > 0) {
+      for (const off of res.body.data.shop_services) {
+        shopOfferingsMap[off.shop_id] = off;
+      }
+    }
+  } catch {
+    // If shop_services table is pending or unseeded, proceed with default fallback shop configuration
+  }
+
+  const results: MarketplaceShopMatch[] = [];
+
+  for (const shop of allShops) {
+    // Check if shop has explicit offering or is generally active
+    const explicitOffering = shopOfferingsMap[shop.id];
+
+    // If explicit offering exists and is inactive, skip
+    if (explicitOffering && explicitOffering.is_active === false) {
+      continue;
+    }
+
+    // If customer requires delivery, check if shop supports delivery
+    if (fulfillment === 'delivery' && explicitOffering && !explicitOffering.supports_delivery) {
+      continue;
+    }
+
+    // Calculate distance
+    let distKm = 1.2;
+    if (shop.latitude && shop.longitude) {
+      const dLat = (shop.latitude - userLat) * 111;
+      const dLng = (shop.longitude - userLng) * 111;
+      distKm = Math.sqrt(dLat * dLat + dLng * dLng);
+    }
+    const distanceLabel = distKm < 1 ? `${Math.round(distKm * 1000)}m away` : `${distKm.toFixed(1)} km away`;
+
+    // Construct final offering
+    const defaultBasePrice = service.configuration?.default_base_price ?? (
+      service.pricing_model === 'per_page' ? 2 : service.pricing_model === 'per_sqft' ? 25 : 10
+    );
+
+    const offering: Partial<ShopServiceOffering> = explicitOffering || {
+      shop_id: shop.id,
+      service_id: service.id,
+      is_active: true,
+      base_price: defaultBasePrice,
+      pricing_unit: service.pricing_model === 'per_page' ? 'page' : 'unit',
+      min_order_quantity: 1,
+      estimated_turnaround_hours: 2,
+      supports_rush: true,
+      rush_fee: 25.0,
+      rush_turnaround_hours: 1,
+      supports_delivery: true,
+      delivery_fee: 20.0,
+      pricing_tiers: [],
+    };
+
+    results.push({
+      shop,
+      offering,
+      distanceKm: Math.round(distKm * 10) / 10,
+      distanceLabel,
+    });
+  }
+
+  return results.sort((a, b) => a.distanceKm - b.distanceKm);
+}
+
+/**
+ * Submits a complete dynamic marketplace order with uploaded files,
+ * specifications snapshot, pricing breakdown, and line items.
+ */
+export interface SubmitMarketplaceOrderInput {
+  customerId: string;
+  shopId: string;
+  service: MasterService;
+  formValues: Record<string, any>;
+  pricingBreakdown: PricingBreakdownItem[];
+  subtotal: number;
+  totalAmount: number;
+  isRush?: boolean;
+  rushFee?: number;
+  fulfillmentType?: 'pickup' | 'delivery';
+  deliveryAddress?: string;
+  deliveryFee?: number;
+  files?: File[];
+  customerNotes?: string;
+  pageCount?: number;
+  copies?: number;
+}
+
+export async function submitMarketplaceOrder(
+  input: SubmitMarketplaceOrderInput
+): Promise<{ order: Order | null; error?: string }> {
+  try {
+    const orderNumber = `PRN-${Math.floor(1000 + Math.random() * 9000)}`;
+
+    // 1. Upload files to Nhost Storage (if provided)
+    const uploadedFileRecords: {
+      storage_file_id: string;
+      file_name: string;
+      file_size: number;
+      mime_type: string;
+      storage_path: string;
+      page_count: number;
+    }[] = [];
+
+    if (input.files && input.files.length > 0) {
+      try {
+        const uploadRes = await nhost.storage.uploadFiles({
+          'bucket-id': 'default',
+          'file[]': input.files,
+          'metadata[]': input.files.map((f) => ({
+            name: f.name,
+          })),
+        });
+
+        const processed = uploadRes.body?.processedFiles || [];
+        for (let i = 0; i < processed.length; i++) {
+          const item = processed[i];
+          const orig = input.files[i];
+          if (item?.id) {
+            uploadedFileRecords.push({
+              storage_file_id: item.id,
+              file_name: orig ? orig.name : item.name || 'document.pdf',
+              file_size: orig ? orig.size : 0,
+              mime_type: orig ? orig.type : 'application/octet-stream',
+              storage_path: `/default/${item.id}`,
+              page_count: input.pageCount || 1,
+            });
+          }
+        }
+      } catch (uploadErr) {
+        console.warn('Storage upload error:', uploadErr);
+      }
+    }
+
+    // 2. Insert into orders table with marketplace columns
+    const totalPages = (input.pageCount || 1) * (input.copies || 1);
+    const totalCopies = input.copies || 1;
+
+    const insertOrderQuery = `
+      mutation InsertMarketplaceOrder(
+        $orderNumber: String!
+        $customerId: uuid!
+        $shopId: uuid!
+        $status: order_status!
+        $totalPages: Int!
+        $totalCopies: Int!
+        $subtotal: numeric!
+        $totalAmount: numeric!
+        $customerNotes: String
+        $serviceId: uuid
+        $serviceName: String
+        $fulfillmentType: String!
+        $deliveryAddress: String
+        $deliveryFee: numeric!
+        $isRush: Boolean!
+        $rushFee: numeric!
+        $specifications: jsonb!
+        $pricingBreakdown: jsonb!
+      ) {
+        insert_orders_one(
+          object: {
+            order_number: $orderNumber
+            customer_id: $customerId
+            shop_id: $shopId
+            status: $status
+            total_pages: $totalPages
+            total_copies: $totalCopies
+            subtotal: $subtotal
+            total_amount: $totalAmount
+            customer_notes: $customerNotes
+            service_id: $serviceId
+            service_name: $serviceName
+            fulfillment_type: $fulfillmentType
+            delivery_address: $deliveryAddress
+            delivery_fee: $deliveryFee
+            is_rush: $isRush
+            rush_fee: $rushFee
+            specifications: $specifications
+            pricing_breakdown: $pricingBreakdown
+          }
+        ) {
+          id
+          order_number
+          status
+          total_amount
+          created_at
+        }
+      }
+    `;
+
+    const variables = {
+      orderNumber,
+      customerId: input.customerId,
+      shopId: input.shopId,
+      status: 'submitted',
+      totalPages,
+      totalCopies,
+      subtotal: input.subtotal,
+      totalAmount: input.totalAmount,
+      customerNotes: input.customerNotes || input.formValues.instructions || '',
+      serviceId: input.service.id,
+      serviceName: input.service.name,
+      fulfillmentType: input.fulfillmentType || 'pickup',
+      deliveryAddress: input.deliveryAddress || null,
+      deliveryFee: input.deliveryFee || 0,
+      isRush: Boolean(input.isRush),
+      rushFee: input.rushFee || 0,
+      specifications: input.formValues,
+      pricingBreakdown: input.pricingBreakdown,
+    };
+
+    let createdOrder: Order | null = null;
+
+    try {
+      const orderRes = await nhost.graphql.request<{ insert_orders_one: Order }>({
+        query: insertOrderQuery,
+        variables,
+      });
+
+      if (orderRes.body?.data?.insert_orders_one) {
+        createdOrder = orderRes.body.data.insert_orders_one;
+      } else if (orderRes.body?.errors?.length) {
+        // Fallback for schema versions without marketplace columns
+        console.warn('Marketplace order insert error, attempting standard insert:', orderRes.body.errors);
+        const fallbackRes = await nhost.graphql.request<{ insert_orders_one: Order }>({
+          query: `
+            mutation InsertFallbackOrder(
+              $orderNumber: String!
+              $customerId: uuid!
+              $shopId: uuid!
+              $totalPages: Int!
+              $totalCopies: Int!
+              $subtotal: numeric!
+              $totalAmount: numeric!
+              $customerNotes: String
+            ) {
+              insert_orders_one(
+                object: {
+                  order_number: $orderNumber
+                  customer_id: $customerId
+                  shop_id: $shopId
+                  status: pending
+                  total_pages: $totalPages
+                  total_copies: $totalCopies
+                  subtotal: $subtotal
+                  total_amount: $totalAmount
+                  customer_notes: $customerNotes
+                }
+              ) {
+                id
+                order_number
+                status
+                total_amount
+                created_at
+              }
+            }
+          `,
+          variables: {
+            orderNumber,
+            customerId: input.customerId,
+            shopId: input.shopId,
+            totalPages,
+            totalCopies,
+            subtotal: input.subtotal,
+            totalAmount: input.totalAmount,
+            customerNotes: `[${input.service.name}] ${input.customerNotes || ''}`,
+          },
+        });
+        createdOrder = fallbackRes.body?.data?.insert_orders_one || null;
+      }
+    } catch (orderErr: any) {
+      console.error('Order creation network error:', orderErr);
+      return { order: null, error: orderErr?.message || 'Failed to place order' };
+    }
+
+    if (!createdOrder) {
+      return { order: null, error: 'Could not create order row' };
+    }
+
+    const orderId = createdOrder.id;
+
+    // 3. Insert order_items
+    try {
+      await nhost.graphql.request({
+        query: `
+          mutation InsertOrderItem($orderId: uuid!, $serviceId: uuid, $serviceName: String!, $quantity: Int!, $unitPrice: numeric!, $totalPrice: numeric!, $specs: jsonb!) {
+            insert_order_items_one(
+              object: {
+                order_id: $orderId
+                service_id: $serviceId
+                service_name: $serviceName
+                quantity: $quantity
+                unit_price: $unitPrice
+                total_price: $totalPrice
+                specifications: $specs
+              }
+            ) {
+              id
+            }
+          }
+        `,
+        variables: {
+          orderId,
+          serviceId: input.service.id,
+          serviceName: input.service.name,
+          quantity: input.formValues.quantity || totalCopies,
+          unitPrice: input.subtotal / Math.max(1, input.formValues.quantity || totalCopies),
+          totalPrice: input.subtotal,
+          specs: input.formValues,
+        },
+      });
+    } catch {
+      // Non-fatal if order_items table is optional
+    }
+
+    // 4. Insert normalized order_specifications
+    try {
+      const specObjects = Object.entries(input.formValues).map(([key, val]) => ({
+        order_id: orderId,
+        field_key: key,
+        field_label: key.replace(/_/g, ' ').toUpperCase(),
+        field_value: typeof val === 'object' ? JSON.stringify(val) : String(val),
+        price_impact: 0,
+      }));
+
+      if (specObjects.length > 0) {
+        await nhost.graphql.request({
+          query: `
+            mutation InsertOrderSpecifications($objects: [order_specifications_insert_input!]!) {
+              insert_order_specifications(objects: $objects) {
+                affected_rows
+              }
+            }
+          `,
+          variables: { objects: specObjects },
+        });
+      }
+    } catch {
+      // Non-fatal
+    }
+
+    // 5. Connect uploaded files to order_files and documents/order_documents
+    for (const fileRec of uploadedFileRecords) {
+      try {
+        await nhost.graphql.request({
+          query: `
+            mutation InsertOrderFile($orderId: uuid!, $storageFileId: uuid, $fileName: String!, $fileSize: bigint!, $mimeType: String!, $storagePath: String!, $pageCount: Int!) {
+              insert_order_files_one(
+                object: {
+                  order_id: $orderId
+                  storage_file_id: $storageFileId
+                  file_name: $fileName
+                  file_size: $fileSize
+                  mime_type: $mimeType
+                  storage_path: $storagePath
+                  page_count: $pageCount
+                  purpose: "customer_upload"
+                }
+              ) {
+                id
+              }
+            }
+          `,
+          variables: {
+            orderId,
+            storageFileId: fileRec.storage_file_id,
+            fileName: fileRec.file_name,
+            fileSize: fileRec.file_size,
+            mimeType: fileRec.mime_type,
+            storagePath: fileRec.storage_path,
+            pageCount: fileRec.page_count,
+          },
+        });
+      } catch {
+        // Fallback: insert into legacy documents & order_documents
+        try {
+          const docRes = await nhost.graphql.request<{ insert_documents_one: { id: string } }>({
+            query: `
+              mutation InsertLegacyDoc($customerId: uuid!, $storageFileId: uuid, $fileName: String!, $fileSize: bigint!, $mimeType: String!, $storagePath: String!, $pageCount: Int!) {
+                insert_documents_one(
+                  object: {
+                    customer_id: $customerId
+                    storage_file_id: $storageFileId
+                    file_name: $fileName
+                    file_size: $fileSize
+                    mime_type: $mimeType
+                    storage_path: $storagePath
+                    page_count: $pageCount
+                  }
+                ) {
+                  id
+                }
+              }
+            `,
+            variables: {
+              customerId: input.customerId,
+              storageFileId: fileRec.storage_file_id,
+              fileName: fileRec.file_name,
+              fileSize: fileRec.file_size,
+              mimeType: fileRec.mime_type,
+              storagePath: fileRec.storage_path,
+              pageCount: fileRec.page_count,
+            },
+          });
+
+          if (docRes.body?.data?.insert_documents_one?.id) {
+            await nhost.graphql.request({
+              query: `
+                mutation LinkLegacyOrderDoc($orderId: uuid!, $docId: uuid!, $copies: Int!) {
+                  insert_order_documents_one(
+                    object: {
+                      order_id: $orderId
+                      document_id: $docId
+                      copies: $copies
+                      color_mode: "Color"
+                      paper_size: "A4"
+                      sides: "Single"
+                    }
+                  ) {
+                    id
+                  }
+                }
+              `,
+              variables: {
+                orderId,
+                docId: docRes.body.data.insert_documents_one.id,
+                copies: totalCopies,
+              },
+            });
+          }
+        } catch {
+          // Ignore
+        }
+      }
+    }
+
+    // 6. Notify Shop
+    try {
+      await nhost.graphql.request({
+        query: `
+          mutation NotifyShopOnNewOrder($title: String!, $message: String!, $type: String!) {
+            insert_notifications_one(
+              object: {
+                title: $title
+                message: $message
+                notification_type: $type
+              }
+            ) {
+              id
+            }
+          }
+        `,
+        variables: {
+          title: `New Order ${orderNumber}: ${input.service.name}`,
+          message: `Customer placed order for ${input.service.name} (Total ₹${input.totalAmount}). Tap to review & accept.`,
+          type: 'new_order',
+        },
+      });
+    } catch {
+      // Non-fatal
+    }
+
+    return { order: createdOrder };
+  } catch (err: any) {
+    return { order: null, error: err?.message || 'Error submitting order' };
+  }
+}
+

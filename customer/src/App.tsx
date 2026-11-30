@@ -56,6 +56,7 @@ import {
 import { getCustomerOtp } from './utils/otp';
 import { findShopByQrPayload } from './utils/shopQr';
 import { ShopQrScannerModal } from './components/ShopQrScannerModal';
+import { ServiceMarketplace } from './components/ServiceMarketplace';
 import {
   pickNextSurpriseActivity,
   prepareDocumentsWithCoverPage,
@@ -135,8 +136,9 @@ export function App() {
 
   const userIdNo = sessionUser?.id ? getCustomerOtp(sessionUser.id) : null;
 
-  // Split-screen Discovery UI state
-  const [activeView, setActiveView] = useState<'discover' | 'orders'>('discover');
+  // Multi-service Marketplace & Discovery UI state
+  const [activeView, setActiveView] = useState<'services' | 'discover' | 'orders'>('services');
+  const [preselectedMarketplaceServiceId, setPreselectedMarketplaceServiceId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortFilter, setSortFilter] = useState<string>('nearest');
   const [listLayout, setListLayout] = useState<'list' | 'grid'>('list');
@@ -1478,6 +1480,100 @@ export function App() {
 
   return (
     <div className="min-h-screen lg:h-screen lg:overflow-hidden w-full bg-black text-white font-sans antialiased selection:bg-[#FF3B00] selection:text-white p-2.5 sm:p-3.5 flex flex-col gap-3">
+      {/* Top Global Navigation Bar: Services, Map Discovery, and Orders */}
+      <header className="rounded-[22px] bg-[#FAF9F6] text-[#0F1115] px-4 py-2.5 flex items-center justify-between gap-3 shadow-md shrink-0">
+        <div className="flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-[#D93200] text-white flex items-center justify-center font-serif font-black text-base shadow-sm">
+            P
+          </div>
+          <div>
+            <span className="font-serif font-black text-base tracking-tight text-[#0F1115]">
+              PrinRox
+            </span>
+            <span className="hidden sm:inline-block text-[11px] font-mono text-neutral-500 ml-2">
+              Campus Print Marketplace
+            </span>
+          </div>
+        </div>
+
+        {/* 3 Main View Tabs */}
+        <nav className="flex items-center gap-1 bg-black/5 p-1 rounded-full text-xs font-semibold">
+          <button
+            type="button"
+            onClick={() => setActiveView('services')}
+            className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeView === 'services'
+                ? 'bg-[#D93200] text-white shadow-sm'
+                : 'text-neutral-700 hover:text-black'
+            }`}
+          >
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>Services</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('discover')}
+            className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeView === 'discover'
+                ? 'bg-[#0F1115] text-white shadow-sm'
+                : 'text-neutral-700 hover:text-black'
+            }`}
+          >
+            <MapPin className="w-3.5 h-3.5" />
+            <span>Map & Shops</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveView('orders')}
+            className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+              activeView === 'orders'
+                ? 'bg-[#0F1115] text-white shadow-sm'
+                : 'text-neutral-700 hover:text-black'
+            }`}
+          >
+            <Clock className="w-3.5 h-3.5" />
+            <span>Orders</span>
+            {totalPrintJobsCount > 0 && (
+              <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
+                activeView === 'orders' ? 'bg-[#FDE09B] text-black' : 'bg-black text-[#FDE09B]'
+              }`}>
+                {totalPrintJobsCount}
+              </span>
+            )}
+          </button>
+        </nav>
+
+        {/* Quick User Actions */}
+        <div className="flex items-center gap-2">
+          {userIdNo && (
+            <span className="hidden md:inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-black text-[#FDE09B] font-mono text-xs font-bold">
+              <KeyRound className="w-3 h-3 text-[#FF5A1F]" />
+              <span>ID: {userIdNo}</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowQrScanner(true)}
+            className="w-8 h-8 rounded-full bg-[#FDE09B] hover:bg-[#D93200] text-[#0F1115] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+            title="Scan Shop QR Code"
+          >
+            <QrCode className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowProfileMenu(true)}
+            className="w-8 h-8 rounded-full bg-black text-white hover:bg-[#D93200] flex items-center justify-center transition-colors cursor-pointer relative"
+            title="Account & Settings"
+          >
+            <User className="w-4 h-4" />
+            {(orders.length > 0 || notifPermission === 'default') && (
+              <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-[#FF3B00] border-2 border-[#FAF9F6]" />
+            )}
+          </button>
+        </div>
+      </header>
       
       {/* Notification Permission Prompt Pill (shown until granted/denied/dismissed) */}
       {notifPermission === 'default' && !notifPromptDismissed && !jobSuccess && !orderAlertToast && (
@@ -1585,7 +1681,19 @@ export function App() {
         </div>
       )}
 
-      {activeView === 'discover' ? (
+      {activeView === 'services' ? (
+        <ServiceMarketplace
+          customerId={sessionUser?.id || ''}
+          userCoords={userCoords}
+          preselectedServiceId={preselectedMarketplaceServiceId}
+          onOrderPlaced={(newOrder) => {
+            setOrders((prev) => [newOrder, ...prev]);
+            setJobSuccess(`Order ${newOrder.order_number} submitted to shop!`);
+            setActiveView('orders');
+          }}
+          onNavigateToOrders={() => setActiveView('orders')}
+        />
+      ) : activeView === 'discover' ? (
         <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5">
           
           {/* LEFT BENTO COLUMN: OFF-WHITE FILTER BAR + BUTTER-YELLOW SHOP LIST */}
@@ -2138,8 +2246,19 @@ export function App() {
                           </div>
                         </div>
 
-                        <div className="text-sm font-sans font-bold text-[#0F1115] truncate">
-                          {doc?.document?.file_name || 'Print Document'}
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="text-sm font-sans font-bold text-[#0F1115] truncate">
+                            {order.service_name || doc?.document?.file_name || 'Print Document'}
+                          </div>
+                          {order.fulfillment_type === 'delivery' ? (
+                            <span className="px-2 py-0.5 rounded-full bg-sky-100 text-sky-800 border border-sky-300 text-[10px] font-bold shrink-0">
+                              Delivery
+                            </span>
+                          ) : (
+                            <span className="px-2 py-0.5 rounded-full bg-neutral-100 text-neutral-700 border border-neutral-300 text-[10px] font-mono shrink-0">
+                              Pickup
+                            </span>
+                          )}
                         </div>
 
                         {userIdNo && (
@@ -2164,7 +2283,7 @@ export function App() {
 
                         <div className="text-xs font-sans text-neutral-700 flex justify-between items-center gap-2 pt-2 border-t border-black/10">
                           <span className="truncate font-medium">{order.shop?.shop_name || 'Campus Shop'}</span>
-                          <div className="flex items-center gap-2 shrink-0">
+                          <div className="flex items-center gap-1.5 shrink-0">
                             {targetShop && targetShop.latitude && targetShop.longitude && (
                               <button
                                 type="button"
@@ -2176,6 +2295,20 @@ export function App() {
                               </button>
                             )}
                             <span className="text-[#0F1115] font-bold tabular-nums">₹{order.total_amount}</span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (order.service_id) {
+                                  setPreselectedMarketplaceServiceId(order.service_id);
+                                }
+                                setActiveView('services');
+                              }}
+                              className="px-2.5 py-1 rounded-full bg-[#FAF9F6] hover:bg-[#D93200] hover:text-white border border-black/15 text-[#0F1115] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
+                              title="Reorder this service"
+                            >
+                              <RefreshCw className="w-3 h-3" />
+                              <span>Reorder</span>
+                            </button>
                           </div>
                         </div>
                       </div>
