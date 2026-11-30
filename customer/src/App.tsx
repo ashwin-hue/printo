@@ -38,7 +38,8 @@ import {
   CreditCard,
   Printer,
   Maximize,
-  Award
+  Award,
+  Trash2
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
@@ -472,8 +473,8 @@ export function App() {
   const [collectionAlerts, setCollectionAlerts] = useState<CustomerNotification[]>([]);
   const [nowMs, setNowMs] = useState<number>(() => Date.now());
 
-  // Print Job Drawer Flow & Upload Form state
-  const [jobStep, setJobStep] = useState<'choose' | 'configure'>('choose');
+  // Print Job Drawer Flow & Upload Form state (Step 1: Upload -> Step 2: Choose Service -> Step 3: Configure)
+  const [jobStep, setJobStep] = useState<'upload' | 'choose' | 'configure'>('upload');
   const [printCategory, setPrintCategory] = useState<'documents' | 'passport' | 'photos'>('documents');
   const [files, setFiles] = useState<File[]>([]);
   const [activeDocIdx, setActiveDocIdx] = useState(0);
@@ -1268,7 +1269,7 @@ export function App() {
     setServiceSearchQuery('');
     setCustomerInstructions('');
     setMapFocusTrigger((n) => n + 1);
-    setJobStep('choose');
+    setJobStep('upload');
     setJobError(null);
     setShowOrderModal(true);
   };
@@ -1276,8 +1277,7 @@ export function App() {
   const handleSelectShopService = (svc: NormalizedShopService) => {
     setSelectedShopService(svc);
     setJobError(null);
-    setFiles([]);
-    setActiveDocIdx(0);
+    // Keep files uploaded in Step 1
     setCustomerInstructions('');
 
     const nameLower = svc.name.toLowerCase();
@@ -1289,7 +1289,7 @@ export function App() {
       nameLower.includes('thesis') ||
       nameLower.includes('hardbound')
     ) {
-      selectPrintCategory('documents');
+      selectPrintCategory('documents', true);
       const isHard = nameLower.includes('hard') || nameLower.includes('thesis');
       const isSoft = nameLower.includes('soft');
       setBindingType(isHard ? 'Hardbound Thesis' : isSoft ? 'Soft Binding' : 'Spiral Binding');
@@ -1297,11 +1297,11 @@ export function App() {
       setCoverAppearance(isHard ? 'Rexine Leatherette' : 'Transparent PVC + Colored Back');
       setSides('Double');
     } else if (cat === 'passport' || nameLower.includes('passport')) {
-      selectPrintCategory('passport');
+      selectPrintCategory('passport', true);
     } else if (cat === 'photos' || nameLower.includes('photo') || nameLower.includes('polaroid')) {
-      selectPrintCategory('photos');
+      selectPrintCategory('photos', true);
     } else {
-      selectPrintCategory('documents');
+      selectPrintCategory('documents', true);
       setBindingType('None');
       setPaperGsm('Standard 75 GSM');
       setFinishingAddon('None');
@@ -1309,10 +1309,12 @@ export function App() {
     setJobStep('configure');
   };
 
-  const selectPrintCategory = (category: 'documents' | 'passport' | 'photos') => {
+  const selectPrintCategory = (category: 'documents' | 'passport' | 'photos', keepFiles = true) => {
     setPrintCategory(category);
-    setFiles([]);
-    setActiveDocIdx(0);
+    if (!keepFiles) {
+      setFiles([]);
+      setActiveDocIdx(0);
+    }
     setJobError(null);
     if (category === 'documents') {
       setColorMode('B&W');
@@ -1320,7 +1322,7 @@ export function App() {
       setSides('Single');
       setOrientation('Portrait');
       setBindingType('None');
-      setPageCount(1);
+      if (!keepFiles) setPageCount(1);
       setCopies(1);
     } else if (category === 'passport') {
       setColorMode('Color');
@@ -1335,7 +1337,7 @@ export function App() {
       setPhotoRotation(0);
       setPhotoFitMode('cover');
       setPhotoTone('original');
-      setPageCount(1);
+      if (!keepFiles) setPageCount(1);
       setCopies(1);
     } else {
       setColorMode('Color');
@@ -1347,10 +1349,9 @@ export function App() {
       setPhotoRotation(0);
       setPhotoFitMode('contain');
       setPhotoTone('original');
-      setPageCount(1);
+      if (!keepFiles) setPageCount(1);
       setCopies(1);
     }
-    setJobStep('configure');
   };
 
   const handlePhotosAdded = (picked: File[], append: boolean) => {
@@ -1598,7 +1599,7 @@ export function App() {
           `Print job sent to ${selectedShop.shop_name}! Your ID No: ${userIdNo}`
         );
         setShowOrderModal(false);
-        setJobStep('choose');
+        setJobStep('upload');
         setFiles([]);
         loadPortalData(sessionUser.id);
       }
@@ -2899,6 +2900,19 @@ export function App() {
             <div className="flex items-start justify-between gap-3 border-b border-black/10 pb-3.5 shrink-0">
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
+                  {jobStep === 'choose' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJobStep('upload');
+                        setJobError(null);
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/5 hover:bg-black hover:text-white text-[11px] font-sans font-semibold text-[#0F1115] transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3 h-3" aria-hidden="true" />
+                      <span>Upload</span>
+                    </button>
+                  )}
                   {jobStep === 'configure' && (
                     <button
                       type="button"
@@ -2909,15 +2923,17 @@ export function App() {
                       className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-black/5 hover:bg-black hover:text-white text-[11px] font-sans font-semibold text-[#0F1115] transition-colors cursor-pointer"
                     >
                       <ArrowLeft className="w-3 h-3" aria-hidden="true" />
-                      <span>Options</span>
+                      <span>Services</span>
                     </button>
                   )}
                   <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#D93200]">
-                    {jobStep === 'choose'
-                      ? 'Step 1 · Choose Service'
+                    {jobStep === 'upload'
+                      ? 'Step 1 · Upload Files'
+                      : jobStep === 'choose'
+                      ? 'Step 2 · Choose Service'
                       : selectedShopService
-                      ? `Step 2 · ${selectedShopService.name}`
-                      : 'Step 2 · Configure Order'}
+                      ? `Step 3 · ${selectedShopService.name}`
+                      : 'Step 3 · Configure Order'}
                   </span>
                 </div>
                 <h2
@@ -2942,42 +2958,275 @@ export function App() {
               </button>
             </div>
 
-            {jobStep === 'choose' ? (
-              /* STEP 1: CHOOSE SERVICE LISTED BY THIS SPECIFIC SHOP */
-              <div className="flex-1 min-h-0 overflow-y-auto bento-scroll pr-1 space-y-3 animate-panel-in">
-                <div className="p-3.5 rounded-[18px] bg-[#FDE09B]/40 border border-black/15 flex items-center justify-between">
+            {jobStep === 'upload' ? (
+              /* STEP 1: MASTER UPLOAD SECTION (DOCUMENTS VS PHOTOS) */
+              <div className="flex-1 min-h-0 overflow-y-auto bento-scroll pr-1 space-y-4 animate-panel-in">
+                {/* Upload Guidance Banner */}
+                <div className="p-3.5 rounded-[20px] bg-[#FDE09B]/40 border border-black/15 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-xs font-sans font-bold text-[#0F1115] uppercase tracking-wide">
-                      Services at {selectedShop.shop_name}
+                    <div className="text-xs font-sans font-bold text-[#0F1115] uppercase tracking-wide flex items-center gap-1.5">
+                      <img src="/assets/3d/doc-plus-3d.png" alt="Upload" className="w-4 h-4 object-contain" />
+                      <span>Upload Your Files First</span>
                     </div>
                     <div className="text-[11px] font-sans text-neutral-600 mt-0.5">
-                      Select a service to upload files and configure specifications:
+                      Upload your text documents or photos, then choose the service at {selectedShop.shop_name}.
                     </div>
                   </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-black text-[#FDE09B] text-[11px] font-mono font-bold shrink-0">
-                    {filteredShopServices.length} of {availableShopServices.length} {availableShopServices.length === 1 ? 'service' : 'services'}
-                  </span>
+                  {files.length > 0 && (
+                    <span className="px-2.5 py-1 rounded-full bg-black text-[#FDE09B] text-xs font-mono font-bold shrink-0">
+                      {files.length} {files.length === 1 ? 'file' : 'files'}
+                    </span>
+                  )}
                 </div>
 
-                {/* Service Search Bar */}
+                {jobError && (
+                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-sans flex items-start gap-2 animate-panel-in">
+                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
+                    <span>{jobError}</span>
+                  </div>
+                )}
+
+                {/* Master Upload Cards: 1 for Text Documents, 1 for Photos */}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  {/* Card 1: Text Documents & Notes */}
+                  <label className="relative p-5 rounded-[22px] bg-white border-2 border-dashed border-black/20 hover:border-[#D93200] hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between gap-4">
+                    <div className="space-y-3">
+                      <div className="w-14 h-14 rounded-2xl bg-[#FDE09B]/60 border border-black/15 flex items-center justify-center group-hover:scale-105 group-hover:bg-[#FF3B00]/15 transition-all">
+                        <img src="/assets/3d/doc-3d.png" alt="Document" className="w-10 h-10 object-contain drop-shadow" />
+                      </div>
+                      <div>
+                        <h3 className="font-serif font-bold text-base text-[#0F1115] group-hover:text-[#D93200] transition-colors">
+                          Text Documents & Notes
+                        </h3>
+                        <p className="text-xs font-sans text-neutral-600 mt-1 leading-relaxed">
+                          For photocopies, laser printing, lecture notes, dissertations, project theses & binding.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-1 border-t border-black/10">
+                      <div className="flex flex-wrap gap-1">
+                        {['PDF', 'DOCX', 'PPTX', 'TXT'].map((ext) => (
+                          <span key={ext} className="px-1.5 py-0.5 rounded-md bg-black/5 text-[10px] font-mono font-semibold text-neutral-700">
+                            .{ext.toLowerCase()}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="w-full py-2.5 px-3 rounded-xl bg-black group-hover:bg-[#D93200] text-white text-xs font-sans font-semibold text-center transition-colors flex items-center justify-center gap-1.5 shadow-xs">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Select Documents</span>
+                      </div>
+                    </div>
+
+                    <input
+                      type="file"
+                      multiple
+                      accept=".pdf,.doc,.docx,.ppt,.pptx,.txt"
+                      onChange={async (e) => {
+                        const picked = Array.from(e.target.files || []);
+                        if (picked.length > 0) {
+                          selectPrintCategory('documents', false);
+                          await handleDocumentsPicked(picked, false);
+                        }
+                        e.currentTarget.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+
+                  {/* Card 2: Photos & High-Res Images */}
+                  <label className="relative p-5 rounded-[22px] bg-white border-2 border-dashed border-black/20 hover:border-[#D93200] hover:shadow-md transition-all cursor-pointer group flex flex-col justify-between gap-4">
+                    <div className="space-y-3">
+                      <div className="w-14 h-14 rounded-2xl bg-[#FDE09B]/60 border border-black/15 flex items-center justify-center group-hover:scale-105 group-hover:bg-[#FF3B00]/15 transition-all">
+                        <img src="/assets/3d/doc-plus-3d.png" alt="Photos" className="w-10 h-10 object-contain drop-shadow" />
+                      </div>
+                      <div>
+                        <h3 className="font-serif font-bold text-base text-[#0F1115] group-hover:text-[#D93200] transition-colors">
+                          Photos & Images
+                        </h3>
+                        <p className="text-xs font-sans text-neutral-600 mt-1 leading-relaxed">
+                          For high-res photo prints, polaroids, passport/visa photos, event posters, banners & ID cards.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="space-y-2 pt-1 border-t border-black/10">
+                      <div className="flex flex-wrap gap-1">
+                        {['JPG', 'JPEG', 'PNG', 'WEBP'].map((ext) => (
+                          <span key={ext} className="px-1.5 py-0.5 rounded-md bg-black/5 text-[10px] font-mono font-semibold text-neutral-700">
+                            .{ext.toLowerCase()}
+                          </span>
+                        ))}
+                      </div>
+                      <div className="w-full py-2.5 px-3 rounded-xl bg-black group-hover:bg-[#D93200] text-white text-xs font-sans font-semibold text-center transition-colors flex items-center justify-center gap-1.5 shadow-xs">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>Select Photos</span>
+                      </div>
+                    </div>
+
+                    <input
+                      type="file"
+                      multiple
+                      accept=".jpg,.jpeg,.png,.webp"
+                      onChange={async (e) => {
+                        const picked = Array.from(e.target.files || []);
+                        if (picked.length > 0) {
+                          selectPrintCategory('photos', false);
+                          await handleDocumentsPicked(picked, false);
+                        }
+                        e.currentTarget.value = '';
+                      }}
+                      className="hidden"
+                    />
+                  </label>
+                </div>
+
+                {/* Uploaded Files Preview & Summary (if files are attached) */}
+                {files.length > 0 && (
+                  <div className="p-4 rounded-[20px] bg-white border border-black/15 space-y-3 shadow-xs animate-panel-in">
+                    <div className="flex items-center justify-between">
+                      <div className="flex items-center gap-2">
+                        <img
+                          src={printCategory === 'photos' ? '/assets/3d/doc-plus-3d.png' : '/assets/3d/doc-3d.png'}
+                          alt="Files attached"
+                          className="w-5 h-5 object-contain"
+                        />
+                        <span className="text-xs font-sans font-bold text-[#0F1115]">
+                          Attached Files ({files.length})
+                        </span>
+                      </div>
+                      <label className="text-[11px] font-sans font-semibold text-[#D93200] hover:underline cursor-pointer flex items-center gap-1">
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add more</span>
+                        <input
+                          type="file"
+                          multiple
+                          accept={printCategory === 'photos' ? '.jpg,.jpeg,.png,.webp' : '.pdf,.doc,.docx,.ppt,.pptx,.txt'}
+                          onChange={(e) => {
+                            handleDocumentsPicked(Array.from(e.target.files || []), true);
+                            e.currentTarget.value = '';
+                          }}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
+                    <div className="space-y-2 max-h-48 overflow-y-auto bento-scroll pr-1">
+                      {files.map((file, idx) => (
+                        <div
+                          key={`${file.name}-${idx}`}
+                          className="p-2.5 rounded-xl bg-neutral-50 border border-black/10 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <span className="w-6 h-6 rounded-lg bg-[#FDE09B] text-black font-mono text-[10px] font-bold flex items-center justify-center shrink-0">
+                              {idx + 1}
+                            </span>
+                            <div className="min-w-0">
+                              <p className="font-sans font-semibold text-[#0F1115] truncate">
+                                {file.name}
+                              </p>
+                              <p className="text-[10px] font-mono text-neutral-500">
+                                {(file.size / 1024).toFixed(1)} KB {idx === 0 && printCategory === 'documents' && `· ~${pageCount} pages`}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveDocument(idx)}
+                            className="p-1.5 rounded-full text-neutral-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                            aria-label={`Remove ${file.name}`}
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+
+                    {/* Primary Button to Advance to Step 2 */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setJobStep('choose');
+                        setJobError(null);
+                      }}
+                      className="w-full py-3.5 px-4 rounded-xl bg-[#D93200] hover:bg-black text-white text-xs font-sans font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer group"
+                    >
+                      <span>Continue to Select Service ({files.length} {files.length === 1 ? 'file' : 'files'} ready)</span>
+                      <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-1 transition-transform" />
+                    </button>
+                  </div>
+                )}
+
+                {/* Option to browse services without uploading */}
+                <div className="pt-2 text-center">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setJobStep('choose');
+                      setJobError(null);
+                    }}
+                    className="text-xs font-sans text-neutral-500 hover:text-black hover:underline cursor-pointer inline-flex items-center gap-1"
+                  >
+                    <span>Browse shop services first without uploading</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                </div>
+              </div>
+            ) : jobStep === 'choose' ? (
+              /* STEP 2: CHOOSE SERVICE LISTED BY THIS SPECIFIC SHOP */
+              <div className="flex-1 min-h-0 overflow-y-auto bento-scroll pr-1 space-y-3 animate-panel-in">
+                {/* Uploaded File Pill if user already uploaded files in Step 1 */}
+                {files.length > 0 && (
+                  <div className="p-3 rounded-2xl bg-[#FDE09B]/40 border border-black/15 flex items-center justify-between gap-3 shadow-2xs">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <img
+                        src={printCategory === 'photos' ? '/assets/3d/doc-plus-3d.png' : '/assets/3d/doc-3d.png'}
+                        alt="Files"
+                        className="w-6 h-6 object-contain shrink-0"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-sans font-bold text-[#0F1115] truncate">
+                          {files[0].name}
+                          {files.length > 1 && ` (+${files.length - 1} more)`}
+                        </div>
+                        <div className="text-[11px] font-mono text-neutral-600">
+                          {printCategory === 'documents' ? `~${pageCount} pages detected` : `${files.length} photos attached`}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setJobStep('upload')}
+                      className="px-3 py-1 rounded-full bg-white hover:bg-black hover:text-white border border-black/20 text-[11px] font-sans font-semibold text-[#0F1115] transition-colors cursor-pointer shrink-0"
+                    >
+                      Change files
+                    </button>
+                  </div>
+                )}
+
+                {/* Polished Service Search Bar */}
                 <div className="relative">
-                  <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                  <Search className="w-4 h-4 text-neutral-400 absolute left-4 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
                   <input
                     type="text"
                     value={serviceSearchQuery}
                     onChange={(e) => setServiceSearchQuery(e.target.value)}
-                    placeholder={`Search services at ${selectedShop.shop_name}... (e.g. xerox, binding, poster)`}
-                    className="w-full h-10 pl-9.5 pr-8 rounded-full bg-white border border-black/20 focus:border-[#D93200] focus:ring-1 focus:ring-[#D93200] text-xs font-sans text-[#0F1115] placeholder:text-neutral-500 shadow-2xs transition-all"
+                    placeholder={`Search services at ${selectedShop.shop_name}...`}
+                    className="w-full h-11 pl-11 pr-10 rounded-2xl bg-white border border-black/15 focus:border-[#D93200] focus:ring-2 focus:ring-[#D93200]/20 text-xs font-sans text-[#0F1115] placeholder:text-neutral-400 shadow-2xs transition-all"
                   />
-                  {serviceSearchQuery && (
+                  {serviceSearchQuery ? (
                     <button
                       type="button"
                       onClick={() => setServiceSearchQuery('')}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black p-0.5"
+                      className="absolute right-3.5 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black p-1 transition-colors cursor-pointer"
                       aria-label="Clear service search"
                     >
-                      <X className="w-3.5 h-3.5" />
+                      <X className="w-4 h-4" />
                     </button>
+                  ) : (
+                    <span className="absolute right-3.5 top-1/2 -translate-y-1/2 px-2 py-0.5 rounded-full bg-neutral-100 text-[10px] font-mono text-neutral-500 pointer-events-none">
+                      {filteredShopServices.length}
+                    </span>
                   )}
                 </div>
 
@@ -3012,19 +3261,13 @@ export function App() {
                         <span className="w-9 h-9 rounded-xl bg-[#FDE09B]/70 border border-black/15 flex items-center justify-center shrink-0 text-[#0F1115] group-hover:bg-[#FF3B00] group-hover:text-white transition-colors">
                           {renderServiceIcon(svc.iconType)}
                         </span>
-                        <div className="min-w-0">
-                          <h3 className="font-serif font-bold text-lg text-[#0F1115] leading-tight truncate">
-                            {svc.name}
-                          </h3>
-                          <div className="text-[11px] font-sans text-neutral-500 flex items-center gap-2 mt-0.5">
-                            {svc.turnaround && (
-                              <span className="flex items-center gap-1 text-[#D93200] font-semibold">
-                                <Clock className="w-3 h-3" />
-                                {svc.turnaround}
-                              </span>
-                            )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-2">
+                            <h3 className="font-serif font-bold text-lg text-[#0F1115] leading-tight truncate">
+                              {svc.name}
+                            </h3>
                             {svc.badge && (
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#FDE09B]/70 border border-black/10 text-neutral-800 font-mono text-[10px] font-semibold">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#FDE09B]/70 border border-black/10 text-neutral-800 font-mono text-[10px] font-semibold shrink-0">
                                 {svc.badge.toLowerCase().includes('pop') && (
                                   <img src="/assets/3d/star-3d.png" alt="Popular" className="w-3 h-3 object-contain" />
                                 )}
