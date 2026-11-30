@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -33,7 +33,12 @@ import {
   RefreshCw,
   CheckCircle2,
   User,
-  X
+  X,
+  BookOpen,
+  CreditCard,
+  Printer,
+  Maximize,
+  Award
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import { CookieConsentBanner } from './components/CookieConsentBanner';
@@ -120,6 +125,223 @@ function GoogleIcon({ className = 'w-4 h-4' }: { className?: string }) {
   );
 }
 
+export interface NormalizedShopService {
+  id: string;
+  name: string;
+  description: string;
+  category: 'documents' | 'passport' | 'photos' | 'binding' | 'other';
+  priceDisplay: string;
+  turnaround?: string;
+  badge?: string;
+  iconType: 'document' | 'laser' | 'binding' | 'photo' | 'passport' | 'card' | 'banner' | 'other';
+  rawService?: any;
+}
+
+function renderServiceIcon(iconType: string) {
+  switch (iconType) {
+    case 'document':
+      return <FileText className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+    case 'laser':
+      return <Printer className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+    case 'binding':
+      return <BookOpen className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+    case 'photo':
+      return <ImageIcon className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+    case 'passport':
+      return <User className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+    case 'card':
+      return <CreditCard className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+    case 'banner':
+      return <Maximize className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+    default:
+      return <Sparkles className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+  }
+}
+
+function getShopAvailableServices(shop: Shop): NormalizedShopService[] {
+  const result: NormalizedShopService[] = [];
+  const rawServices = (shop as any).services || [];
+
+  const bwRate = shop.pricing?.find((p) => p.color_mode === 'B&W')?.price_per_page || 2;
+  const colorRate = shop.pricing?.find((p) => p.color_mode === 'Color')?.price_per_page || 10;
+
+  if (rawServices.length === 0) {
+    return [
+      {
+        id: 'svc-photocopy',
+        name: 'Standard Photocopy / Xerox',
+        description: 'Fast, crisp black & white or color photocopying for lecture notes, books, and handouts.',
+        category: 'documents',
+        priceDisplay: `Starting ₹${bwRate}/page`,
+        turnaround: '⚡ ~5 mins',
+        badge: 'Popular',
+        iconType: 'document',
+      },
+      {
+        id: 'svc-laser',
+        name: 'Laser Document Printing',
+        description: 'High-precision 1200 DPI laser printing on 75 GSM to 100 GSM premium bond paper.',
+        category: 'documents',
+        priceDisplay: `Starting ₹${colorRate}/page`,
+        turnaround: '⚡ ~10 mins',
+        badge: 'Popular',
+        iconType: 'laser',
+      },
+      {
+        id: 'svc-spiral',
+        name: 'Spiral & Wiro Binding',
+        description: 'Neat document organization with transparent PVC front cover and colored back sheet.',
+        category: 'binding',
+        priceDisplay: 'Starting ₹25.00/book',
+        turnaround: '~15 mins',
+        badge: 'Per unit',
+        iconType: 'binding',
+      },
+    ];
+  }
+
+  for (let i = 0; i < rawServices.length; i++) {
+    const item = rawServices[i];
+    const sName = typeof item === 'string' ? item : item.service_name || item.name || '';
+    const sId = typeof item === 'string' ? `svc-${i}-${sName.toLowerCase().replace(/\s+/g, '-')}` : item.id || `svc-${i}`;
+    const sDesc = typeof item === 'object' && item.description ? item.description : '';
+    const sPrice =
+      typeof item === 'object' && item.base_price !== undefined
+        ? `Starting ₹${item.base_price}${item.pricing_unit ? '/' + item.pricing_unit : ''}`
+        : '';
+    const sTurnaround =
+      typeof item === 'object' && item.estimated_turnaround_hours
+        ? `~${item.estimated_turnaround_hours}h`
+        : '';
+
+    const lower = sName.toLowerCase();
+
+    if (lower.includes('xerox') || lower.includes('photo copy') || lower.includes('photocopy') || lower.includes('b&w')) {
+      result.push({
+        id: sId,
+        name: sName || 'Standard Photocopy / Xerox',
+        description: sDesc || 'Fast, crisp black & white or color photocopying for lecture notes, books, and handouts.',
+        category: 'documents',
+        priceDisplay: sPrice || `Starting ₹${bwRate}/page`,
+        turnaround: sTurnaround || '⚡ ~5 mins',
+        badge: 'Popular',
+        iconType: 'document',
+        rawService: item,
+      });
+    } else if (lower.includes('thesis') || lower.includes('hardbound') || lower.includes('hardcover')) {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || 'Gold-embossed hardcover binding with velvet finish for B.Tech, M.Tech, MBA & PhD dissertations.',
+        category: 'binding',
+        priceDisplay: sPrice || 'Starting ₹150.00/book',
+        turnaround: sTurnaround || '~2 hours',
+        badge: 'Academic',
+        iconType: 'binding',
+        rawService: item,
+      });
+    } else if (lower.includes('passport')) {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || 'Instant compliant photo sheets for passports, visas, exam halls, and college identity cards.',
+        category: 'passport',
+        priceDisplay: sPrice || 'Starting ₹50.00/pack',
+        turnaround: sTurnaround || '⚡ ~10 mins',
+        badge: 'Photo Lab',
+        iconType: 'passport',
+        rawService: item,
+      });
+    } else if (lower.includes('photo') && !lower.includes('copy')) {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || 'High-definition photo prints on Kodak 210 GSM glossy/matte photo stock.',
+        category: 'photos',
+        priceDisplay: sPrice || 'Starting ₹15.00/photo',
+        turnaround: sTurnaround || '~15 mins',
+        badge: 'Glossy',
+        iconType: 'photo',
+        rawService: item,
+      });
+    } else if (lower.includes('binding') || lower.includes('spiral') || lower.includes('wiro')) {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || 'Neat document organization with transparent PVC front cover and colored back sheet.',
+        category: 'binding',
+        priceDisplay: sPrice || 'Starting ₹25.00/book',
+        turnaround: sTurnaround || '~15 mins',
+        badge: 'Binding',
+        iconType: 'binding',
+        rawService: item,
+      });
+    } else if (lower.includes('lamination')) {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || 'Thermal protective seal for certificates, ID cards, and official documents.',
+        category: 'other',
+        priceDisplay: sPrice || 'Starting ₹15.00/sheet',
+        turnaround: sTurnaround || '⚡ ~5 mins',
+        badge: 'Finishing',
+        iconType: 'card',
+        rawService: item,
+      });
+    } else if (lower.includes('card') || lower.includes('id') || lower.includes('visiting')) {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || 'High-grade PVC or 350 GSM card printing with crisp colors and sharp typography.',
+        category: 'other',
+        priceDisplay: sPrice || 'Starting ₹10.00/unit',
+        turnaround: sTurnaround || 'Fast Track',
+        badge: 'Cards',
+        iconType: 'card',
+        rawService: item,
+      });
+    } else if (lower.includes('banner') || lower.includes('standee') || lower.includes('flex')) {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || 'Weatherproof high-impact vinyl banners with eyelets or pull-up standee.',
+        category: 'other',
+        priceDisplay: sPrice || 'Starting ₹25.00/sq.ft',
+        turnaround: sTurnaround || 'Same Day',
+        badge: 'Large Format',
+        iconType: 'banner',
+        rawService: item,
+      });
+    } else if (lower.includes('plotting') || lower.includes('blueprint') || lower.includes('cad')) {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || 'Large format CAD drawings, architectural blueprints, and engineering charts.',
+        category: 'documents',
+        priceDisplay: sPrice || 'Starting ₹25.00/sheet',
+        turnaround: sTurnaround || '~20 mins',
+        badge: 'Engineering',
+        iconType: 'document',
+        rawService: item,
+      });
+    } else {
+      result.push({
+        id: sId,
+        name: sName,
+        description: sDesc || `Specialized service offered directly by ${shop.shop_name}.`,
+        category: 'documents',
+        priceDisplay: sPrice || `Starting ₹${colorRate}/page`,
+        turnaround: sTurnaround || 'Available',
+        badge: 'Service',
+        iconType: 'laser',
+        rawService: item,
+      });
+    }
+  }
+
+  return result;
+}
+
 export function App() {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
@@ -143,7 +365,8 @@ export function App() {
   const userIdNo = sessionUser?.id ? getCustomerOtp(sessionUser.id) : null;
 
   // Multi-service Marketplace & Discovery UI state
-  const [activeView, setActiveView] = useState<'services' | 'discover' | 'orders'>('services');
+  const [activeView, setActiveView] = useState<'discover' | 'orders'>('discover');
+  const [selectedShopService, setSelectedShopService] = useState<NormalizedShopService | null>(null);
   const [preselectedMarketplaceServiceId, setPreselectedMarketplaceServiceId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [sortFilter, setSortFilter] = useState<string>('nearest');
@@ -1012,12 +1235,39 @@ export function App() {
     }
   };
 
+  const availableShopServices = useMemo(() => {
+    if (!selectedShop) return [];
+    return getShopAvailableServices(selectedShop);
+  }, [selectedShop]);
+
   const openPrintFlow = (shop: Shop) => {
     setSelectedShop(shop);
+    setSelectedShopService(null);
     setMapFocusTrigger((n) => n + 1);
     setJobStep('choose');
     setJobError(null);
     setShowOrderModal(true);
+  };
+
+  const handleSelectShopService = (svc: NormalizedShopService) => {
+    setSelectedShopService(svc);
+    setJobError(null);
+    setFiles([]);
+    setActiveDocIdx(0);
+
+    if (svc.category === 'binding') {
+      selectPrintCategory('documents');
+      const isHard = svc.name.toLowerCase().includes('hard') || svc.name.toLowerCase().includes('thesis');
+      setBindingType(isHard ? 'Soft Binding' : 'Spiral Binding');
+    } else if (svc.category === 'passport') {
+      selectPrintCategory('passport');
+    } else if (svc.category === 'photos') {
+      selectPrintCategory('photos');
+    } else {
+      selectPrintCategory('documents');
+      setBindingType('None');
+    }
+    setJobStep('configure');
   };
 
   const selectPrintCategory = (category: 'documents' | 'passport' | 'photos') => {
@@ -1190,6 +1440,9 @@ export function App() {
         printCategory === 'documents' ? pageCount : Math.max(1, files.length);
 
       const summaryParts: string[] = [];
+      if (selectedShopService) {
+        summaryParts.push(`Service: ${selectedShopService.name}`);
+      }
       if (printCategory === 'documents') {
         const customerDisplay =
           sessionUser.displayName || name || sessionUser.email || 'Prinrox Customer';
@@ -1514,45 +1767,32 @@ export function App() {
           </div>
         </div>
 
-        {/* 3 Main View Tabs */}
+        {/* Main View Tabs */}
         <nav className="flex items-center gap-1 bg-black/5 p-1 rounded-full text-xs font-semibold">
           <button
             type="button"
-            onClick={() => setActiveView('services')}
-            className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
-              activeView === 'services'
-                ? 'bg-[#D93200] text-white shadow-sm'
-                : 'text-neutral-700 hover:text-black'
-            }`}
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>Services</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => setActiveView('discover')}
-            className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
               activeView === 'discover'
                 ? 'bg-[#0F1115] text-white shadow-sm'
                 : 'text-neutral-700 hover:text-black'
             }`}
           >
             <MapPin className="w-3.5 h-3.5" />
-            <span>Map & Shops</span>
+            <span>Find Shops &amp; Map</span>
           </button>
 
           <button
             type="button"
             onClick={() => setActiveView('orders')}
-            className={`px-3.5 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
+            className={`px-4 py-1.5 rounded-full flex items-center gap-1.5 transition-all cursor-pointer ${
               activeView === 'orders'
                 ? 'bg-[#0F1115] text-white shadow-sm'
                 : 'text-neutral-700 hover:text-black'
             }`}
           >
             <Clock className="w-3.5 h-3.5" />
-            <span>Orders</span>
+            <span>My Orders</span>
             {totalPrintJobsCount > 0 && (
               <span className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono font-bold ${
                 activeView === 'orders' ? 'bg-[#FDE09B] text-black' : 'bg-black text-[#FDE09B]'
@@ -1699,19 +1939,7 @@ export function App() {
         </div>
       )}
 
-      {activeView === 'services' ? (
-        <ServiceMarketplace
-          customerId={sessionUser?.id || ''}
-          userCoords={userCoords}
-          preselectedServiceId={preselectedMarketplaceServiceId}
-          onOrderPlaced={(newOrder) => {
-            setOrders((prev) => [newOrder, ...prev]);
-            setJobSuccess(`Order ${newOrder.order_number} submitted to shop!`);
-            setActiveView('orders');
-          }}
-          onNavigateToOrders={() => setActiveView('orders')}
-        />
-      ) : activeView === 'discover' ? (
+      {activeView === 'discover' ? (
         <main className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-3.5">
           
           {/* LEFT BENTO COLUMN: OFF-WHITE FILTER BAR + BUTTER-YELLOW SHOP LIST */}
@@ -2316,13 +2544,14 @@ export function App() {
                             <button
                               type="button"
                               onClick={() => {
-                                if (order.service_id) {
-                                  setPreselectedMarketplaceServiceId(order.service_id);
+                                if (order.shop) {
+                                  openPrintFlow(order.shop);
+                                } else {
+                                  setActiveView('discover');
                                 }
-                                setActiveView('services');
                               }}
                               className="px-2.5 py-1 rounded-full bg-[#FAF9F6] hover:bg-[#D93200] hover:text-white border border-black/15 text-[#0F1115] text-[11px] font-semibold inline-flex items-center gap-1 transition-colors cursor-pointer"
-                              title="Reorder this service"
+                              title="Reorder at this shop"
                             >
                               <RefreshCw className="w-3 h-3" />
                               <span>Reorder</span>
@@ -2593,12 +2822,10 @@ export function App() {
                   )}
                   <span className="text-[11px] font-sans font-bold uppercase tracking-wider text-[#D93200]">
                     {jobStep === 'choose'
-                      ? 'Step 1 · Choose Print Type'
-                      : printCategory === 'documents'
-                      ? 'Step 2 · Documents'
-                      : printCategory === 'passport'
-                      ? 'Step 2 · Passport Photos'
-                      : 'Step 2 · Glossy Photos'}
+                      ? 'Step 1 · Choose Service'
+                      : selectedShopService
+                      ? `Step 2 · ${selectedShopService.name}`
+                      : 'Step 2 · Configure Order'}
                   </span>
                 </div>
                 <h2
@@ -2624,170 +2851,77 @@ export function App() {
             </div>
 
             {jobStep === 'choose' ? (
-              /* STEP 1: CHOOSE PRINT CATEGORY (DOCUMENTS / PASSPORT PHOTOS / PHOTOS) */
+              /* STEP 1: CHOOSE SERVICE LISTED BY THIS SPECIFIC SHOP */
               <div className="flex-1 min-h-0 overflow-y-auto bento-scroll pr-1 space-y-3 animate-panel-in">
-                {/* 1. Documents Option Card */}
-                <div
-                  onClick={() => selectPrintCategory('documents')}
-                  className="rounded-[20px] bg-white border border-black/15 hover:border-[#FF3B00] p-4 sm:p-5 flex items-center justify-between gap-4 transition-all cursor-pointer group shadow-sm"
-                >
-                  <div className="space-y-3 min-w-0 flex-1">
-                    <div>
-                      <h3 className="font-serif font-bold text-2xl text-[#0F1115] leading-tight">
-                        Documents
-                      </h3>
-                      <ul className="mt-2 space-y-1.5 text-xs font-sans text-neutral-700">
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Price starting at ₹{getShopStartingRate(selectedShop)}/page</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Paper quality: 70 GSM, 80 GSM &amp; Bond</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Single side &amp; double side prints</span>
-                        </li>
-                      </ul>
+                <div className="p-3.5 rounded-[18px] bg-[#FDE09B]/40 border border-black/15 flex items-center justify-between">
+                  <div className="min-w-0">
+                    <div className="text-xs font-sans font-bold text-[#0F1115] uppercase tracking-wide">
+                      Services at {selectedShop.shop_name}
                     </div>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        selectPrintCategory('documents');
-                      }}
-                      className="px-5 py-2 rounded-full bg-[#D93200] group-hover:bg-black text-white text-xs font-sans font-semibold transition-colors cursor-pointer"
-                    >
-                      Upload Files
-                    </button>
-                  </div>
-
-                  {/* Mini Document Stack Artwork */}
-                  <div className="hidden sm:flex items-center justify-center w-28 h-24 shrink-0 relative select-none pointer-events-none">
-                    <div className="w-16 h-20 rounded-xl bg-[#FDE09B] border border-black/15 shadow -rotate-6 absolute left-2" />
-                    <div className="w-16 h-20 rounded-xl bg-[#0F1115] border border-black/20 shadow rotate-6 absolute right-2" />
-                    <div className="w-16 h-20 rounded-xl bg-white border border-black/20 shadow-md relative z-10 p-2 flex flex-col gap-1.5">
-                      <div className="h-3 rounded bg-[#D93200]" />
-                      <div className="h-1.5 w-3/4 rounded bg-neutral-300" />
-                      <div className="h-1.5 w-full rounded bg-neutral-200" />
-                      <div className="h-1.5 w-2/3 rounded bg-neutral-200" />
-                      <div className="mt-auto h-2 w-1/2 rounded bg-[#FDE09B]" />
+                    <div className="text-[11px] font-sans text-neutral-600 mt-0.5">
+                      Select a service to upload files and configure specifications:
                     </div>
                   </div>
+                  <span className="px-2.5 py-0.5 rounded-full bg-black text-[#FDE09B] text-[11px] font-mono font-bold shrink-0">
+                    {availableShopServices.length} {availableShopServices.length === 1 ? 'service' : 'services'}
+                  </span>
                 </div>
 
-                {/* 2. Passport Photos Option Card */}
-                <div
-                  onClick={() => selectPrintCategory('passport')}
-                  className="rounded-[20px] bg-[#FDE09B]/55 border border-black/15 hover:border-[#FF3B00] p-4 sm:p-5 flex items-center justify-between gap-4 transition-all cursor-pointer group shadow-sm"
-                >
-                  <div className="space-y-3 min-w-0 flex-1">
-                    <div>
-                      <h3 className="font-serif font-bold text-2xl text-[#0F1115] leading-tight">
-                        Passport photos
-                      </h3>
-                      <ul className="mt-2 space-y-1.5 text-xs font-sans text-neutral-800">
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Printed on Kodak glossy paper</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Photo sets available: 8, 16, 32</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Paper quality: 210 GSM</span>
-                        </li>
-                      </ul>
-                    </div>
+                {availableShopServices.map((svc) => (
+                  <div
+                    key={svc.id}
+                    onClick={() => handleSelectShopService(svc)}
+                    className="rounded-[20px] bg-white border border-black/15 hover:border-[#FF3B00] hover:shadow-md p-4 sm:p-5 flex items-center justify-between gap-4 transition-all cursor-pointer group shadow-xs"
+                  >
+                    <div className="space-y-2.5 min-w-0 flex-1">
+                      <div className="flex items-center gap-2.5">
+                        <span className="w-9 h-9 rounded-xl bg-[#FDE09B]/70 border border-black/15 flex items-center justify-center shrink-0 text-[#0F1115] group-hover:bg-[#FF3B00] group-hover:text-white transition-colors">
+                          {renderServiceIcon(svc.iconType)}
+                        </span>
+                        <div className="min-w-0">
+                          <h3 className="font-serif font-bold text-lg text-[#0F1115] leading-tight truncate">
+                            {svc.name}
+                          </h3>
+                          <div className="text-[11px] font-sans text-neutral-500 flex items-center gap-2 mt-0.5">
+                            {svc.turnaround && (
+                              <span className="flex items-center gap-1 text-[#D93200] font-semibold">
+                                <Clock className="w-3 h-3" />
+                                {svc.turnaround}
+                              </span>
+                            )}
+                            {svc.badge && (
+                              <span className="px-1.5 py-0.2 rounded bg-black/5 text-neutral-700 font-mono text-[10px]">
+                                {svc.badge}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
 
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        selectPrintCategory('passport');
-                      }}
-                      className="px-5 py-2 rounded-full bg-[#D93200] group-hover:bg-black text-white text-xs font-sans font-semibold transition-colors cursor-pointer"
-                    >
-                      Upload Photos
-                    </button>
-                  </div>
+                      <p className="text-xs font-sans text-neutral-600 line-clamp-2">
+                        {svc.description}
+                      </p>
 
-                  {/* Mini Passport Photo Fan Artwork */}
-                  <div className="hidden sm:flex items-center justify-center w-28 h-24 shrink-0 relative select-none pointer-events-none">
-                    <div className="w-12 h-16 rounded-lg bg-white border border-black/20 shadow -rotate-12 absolute left-2 grid grid-cols-2 gap-0.5 p-1">
-                      <div className="rounded-xs bg-[#0F1115]/15" />
-                      <div className="rounded-xs bg-[#0F1115]/15" />
-                      <div className="rounded-xs bg-[#0F1115]/15" />
-                      <div className="rounded-xs bg-[#0F1115]/15" />
-                    </div>
-                    <div className="w-12 h-16 rounded-lg bg-white border border-black/20 shadow rotate-12 absolute right-2 grid grid-cols-2 gap-0.5 p-1">
-                      <div className="rounded-xs bg-[#0F1115]/15" />
-                      <div className="rounded-xs bg-[#0F1115]/15" />
-                      <div className="rounded-xs bg-[#0F1115]/15" />
-                      <div className="rounded-xs bg-[#0F1115]/15" />
-                    </div>
-                    <div className="w-14 h-20 rounded-xl bg-white border-2 border-[#0F1115] shadow-md relative z-10 flex flex-col items-center justify-end overflow-hidden p-1.5">
-                      <div className="w-5 h-5 rounded-full bg-[#0F1115] mb-1" />
-                      <div className="w-9 h-5 rounded-t-full bg-[#FF3B00]" />
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-xs font-sans font-bold text-[#D93200] tabular-nums">
+                          {svc.priceDisplay}
+                        </span>
+
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleSelectShopService(svc);
+                          }}
+                          className="px-4 py-1.5 rounded-full bg-[#D93200] group-hover:bg-black text-white text-xs font-sans font-semibold transition-colors cursor-pointer flex items-center gap-1 shadow-xs"
+                        >
+                          <span>Select</span>
+                          <ArrowRight className="w-3 h-3" />
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-
-                {/* 3. Photos Option Card */}
-                <div
-                  onClick={() => selectPrintCategory('photos')}
-                  className="rounded-[20px] bg-white border border-black/15 hover:border-[#FF3B00] p-4 sm:p-5 flex items-center justify-between gap-4 transition-all cursor-pointer group shadow-sm"
-                >
-                  <div className="space-y-3 min-w-0 flex-1">
-                    <div>
-                      <h3 className="font-serif font-bold text-2xl text-[#0F1115] leading-tight">
-                        Photos
-                      </h3>
-                      <ul className="mt-2 space-y-1.5 text-xs font-sans text-neutral-700">
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Printed on Kodak glossy paper</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Cropping &amp; editing available</span>
-                        </li>
-                        <li className="flex items-center gap-2">
-                          <Sparkles className="w-3.5 h-3.5 text-[#D93200] shrink-0" aria-hidden="true" />
-                          <span>Paper quality: 210 GSM</span>
-                        </li>
-                      </ul>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        selectPrintCategory('photos');
-                      }}
-                      className="px-5 py-2 rounded-full bg-[#D93200] group-hover:bg-black text-white text-xs font-sans font-semibold transition-colors cursor-pointer"
-                    >
-                      Upload Photos
-                    </button>
-                  </div>
-
-                  {/* Mini Photo Print Grid Artwork */}
-                  <div className="hidden sm:grid grid-cols-2 gap-1.5 w-28 h-24 shrink-0 p-1 select-none pointer-events-none">
-                    <div className="col-span-2 rounded-lg bg-[#0F1115] border border-black/15 p-1.5 flex items-center justify-center relative overflow-hidden">
-                      <ImageIcon className="w-5 h-5 text-[#FDE09B]" aria-hidden="true" />
-                    </div>
-                    <div className="rounded-lg bg-[#FDE09B] border border-black/15 flex items-center justify-center">
-                      <div className="w-2.5 h-2.5 rounded-full bg-[#D93200]" />
-                    </div>
-                    <div className="rounded-lg bg-[#FF3B00] border border-black/15 flex items-center justify-center">
-                      <div className="w-2.5 h-2.5 rounded-full bg-white" />
-                    </div>
-                  </div>
-                </div>
+                ))}
               </div>
             ) : (
               /* STEP 2: UPLOAD FILES / PHOTOS + CATEGORY SPECS + DESCRIPTIONS */
@@ -2796,6 +2930,36 @@ export function App() {
                 className="flex-1 min-h-0 flex flex-col justify-between gap-4 animate-panel-in"
               >
                 <div className="flex-1 min-h-0 overflow-y-auto bento-scroll pr-1 space-y-4">
+                  {/* Selected Shop Service Banner */}
+                  {selectedShopService && (
+                    <div className="p-3 rounded-[16px] bg-[#FDE09B]/55 border border-black/15 flex items-center justify-between gap-3 animate-panel-in">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="w-8 h-8 rounded-xl bg-black text-[#FDE09B] flex items-center justify-center shrink-0">
+                          {renderServiceIcon(selectedShopService.iconType)}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-xs font-sans font-bold text-[#0F1115] truncate">
+                            {selectedShopService.name}
+                          </div>
+                          <div className="text-[11px] font-sans text-neutral-600 truncate">
+                            {selectedShopService.priceDisplay} · {selectedShop.shop_name}
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setJobStep('choose');
+                          setJobError(null);
+                        }}
+                        className="px-3 py-1 rounded-full bg-white hover:bg-black hover:text-white border border-black/20 text-xs font-sans font-semibold text-[#0F1115] transition-colors cursor-pointer shrink-0"
+                      >
+                        Change Service
+                      </button>
+                    </div>
+                  )}
+
                   {jobError && (
                     <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-xs font-sans flex items-start gap-2 animate-panel-in">
                       <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-rose-600" aria-hidden="true" />
