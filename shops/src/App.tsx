@@ -11,7 +11,7 @@ import {
   DollarSign
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
-import { nhost, isNhostConfigured } from './services/nhostClient';
+import { nhost, nhostConfig, isNhostConfigured } from './services/nhostClient';
 import {
   fetchShopByOwner,
   registerNewShop,
@@ -294,6 +294,8 @@ export function App() {
           setSessionUser(user);
           setAuthSuccess('Welcome back, Operator!');
           await loadShopForUser(user.id);
+        } else {
+          setAuthError('Sign-in could not be completed. Please check your credentials or verify your email.');
         }
       } else {
         const res = await nhost.auth.signUpEmailPassword({
@@ -325,7 +327,14 @@ export function App() {
         }
       }
     } catch (err: any) {
-      setAuthError(err.message || 'Authentication failed. Please check credentials.');
+      const rawMsg = err?.body?.message || err?.message || String(err || '');
+      if (/failed to fetch|networkerror|load failed/i.test(rawMsg)) {
+        setAuthError(
+          `Cannot reach Nhost backend (${nhostConfig.subdomain}.${nhostConfig.region}). Please check: 1) Is your Nhost project paused in app.nhost.io? (Click 'Wake Up' / 'Resume'). 2) If your project has a new subdomain or region, set VITE_NHOST_SUBDOMAIN & VITE_NHOST_REGION in Netlify.`
+        );
+      } else {
+        setAuthError(rawMsg || 'Authentication failed. Please check credentials.');
+      }
     } finally {
       setAuthLoading(false);
     }

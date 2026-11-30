@@ -40,7 +40,7 @@ import { CookieConsentBanner } from './components/CookieConsentBanner';
 import { CookiePreferencesModal } from './components/CookiePreferencesModal';
 import { LegalPrivacyModal, type LegalDocType } from './components/LegalPrivacyModal';
 import { PrivacyDataSettingsModal } from './components/PrivacyDataSettingsModal';
-import { nhost, isNhostConfigured } from './services/nhostClient';
+import { nhost, nhostConfig, isNhostConfigured } from './services/nhostClient';
 import {
   fetchShops,
   fetchCustomerLiveSync,
@@ -910,6 +910,8 @@ export function App() {
           setSessionUser(user);
           setSuccessMsg(`Welcome back, ${user.email || 'Customer'}!`);
           await loadPortalData(user.id);
+        } else {
+          setErrorMsg('Sign-in could not be completed. Please check your credentials or verify your email.');
         }
       } else {
         const res = await nhost.auth.signUpEmailPassword({
@@ -937,7 +939,14 @@ export function App() {
         }
       }
     } catch (err: any) {
-      setErrorMsg(err.message || 'Authentication failed. Please check your credentials.');
+      const rawMsg = err?.body?.message || err?.message || String(err || '');
+      if (/failed to fetch|networkerror|load failed/i.test(rawMsg)) {
+        setErrorMsg(
+          `Cannot reach Nhost backend (${nhostConfig.subdomain}.${nhostConfig.region}). Please check: 1) Is your Nhost project paused in app.nhost.io? (Click 'Wake Up' / 'Resume'). 2) If your project has a new subdomain or region, set VITE_NHOST_SUBDOMAIN & VITE_NHOST_REGION in Netlify.`
+        );
+      } else {
+        setErrorMsg(rawMsg || 'Authentication failed. Please check your credentials.');
+      }
     } finally {
       setLoading(false);
     }
