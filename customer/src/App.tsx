@@ -4028,38 +4028,6 @@ export function App() {
                               </div>
                             </div>
 
-                            {/* Paper GSM & Stapling */}
-                            <div className="grid grid-cols-2 gap-2.5">
-                              <div className="space-y-1.5">
-                                <label className="text-xs font-sans font-bold text-[#0F1115]">
-                                  Paper stock
-                                </label>
-                                <select
-                                  value={paperGsm}
-                                  onChange={(e) => setPaperGsm(e.target.value)}
-                                  className="w-full h-9 px-2.5 rounded-[12px] bg-[#FAF9F6] border border-black/15 text-xs font-sans font-medium text-[#0F1115] focus:outline-none focus:border-[#D93200]"
-                                >
-                                  <option value="Standard 75 GSM">Standard 75 GSM</option>
-                                  <option value="Executive 100 GSM Bond">Executive 100 GSM Bond (+₹1)</option>
-                                </select>
-                              </div>
-
-                              <div className="space-y-1.5">
-                                <label className="text-xs font-sans font-bold text-[#0F1115]">
-                                  Finishing / Staple
-                                </label>
-                                <select
-                                  value={finishingAddon}
-                                  onChange={(e) => setFinishingAddon(e.target.value)}
-                                  className="w-full h-9 px-2.5 rounded-[12px] bg-[#FAF9F6] border border-black/15 text-xs font-sans font-medium text-[#0F1115] focus:outline-none focus:border-[#D93200]"
-                                >
-                                  <option value="None">None (Loose sheets)</option>
-                                  <option value="Corner Staple">Corner Staple (+₹2)</option>
-                                  <option value="2-Hole Punch">2-Hole Ring Punch</option>
-                                </select>
-                              </div>
-                            </div>
-
                             {/* Short Description (Optional) */}
                             <div className="space-y-1.5 pt-1 border-t border-black/10">
                               <label className="text-xs font-sans font-bold text-[#0F1115] flex items-center justify-between">
