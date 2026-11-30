@@ -88,8 +88,8 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({
   if (orders.length === 0) {
     return (
       <div className="py-24 text-center max-w-lg mx-auto px-4 bg-[#EEF0F2] min-h-[calc(100vh-64px)] flex flex-col items-center justify-center">
-        <div className="w-14 h-14 rounded-2xl bg-white border border-[#C4C9CF] flex items-center justify-center mx-auto mb-4 text-[#FF5A1F]">
-          <Clock className="w-6 h-6" />
+        <div className="w-16 h-16 rounded-2xl bg-white border border-[#C4C9CF] flex items-center justify-center mx-auto mb-4 p-2 shadow-xs">
+          <img src="/assets/3d/doc-3d.png" alt="No Documents" className="w-full h-full object-contain" />
         </div>
         <h2 className="font-serif font-normal text-2xl sm:text-3xl text-[#0F1115]">No Active Print Payloads</h2>
         <p className="font-sans text-xs text-[#7A7F88] mt-1.5 mb-6 max-w-sm">
@@ -187,7 +187,7 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({
                 </div>
 
                 <div className="flex items-center gap-2">
-                  <span className={`font-mono text-xs px-3 py-1 rounded-full font-bold uppercase ${
+                  <span className={`font-mono text-xs px-3 py-1 rounded-full font-bold uppercase inline-flex items-center gap-1.5 ${
                     activeOrder.status === 'ready'
                       ? 'bg-[#FFE1D3] text-[#D9430F]'
                       : activeOrder.status === 'printing'
@@ -196,7 +196,13 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({
                       ? 'bg-emerald-100 text-emerald-800'
                       : 'bg-[#EEF0F2] text-[#2A2E35]'
                   }`}>
-                    {activeOrder.status === 'ready' ? '⚡ Ready for Pickup' : activeOrder.status}
+                    {(activeOrder.status === 'ready' || activeOrder.status === 'completed') && (
+                      <img src="/assets/3d/thumbs-up-3d.png" alt="Done" className="w-4 h-4 object-contain" />
+                    )}
+                    {(activeOrder.status === 'cancelled' || activeOrder.status === 'rejected') && (
+                      <img src="/assets/3d/thumbs-down-3d.png" alt="Cancelled" className="w-4 h-4 object-contain" />
+                    )}
+                    {activeOrder.status === 'ready' ? 'Ready for Pickup' : activeOrder.status}
                   </span>
 
                   {activeOrder.status === 'pending' && (
@@ -255,8 +261,8 @@ export const OrderTracker: React.FC<OrderTrackerProps> = ({
 
                 <div className="p-4 rounded-2xl bg-[#EEF0F2] border border-[#C4C9CF] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-xl bg-white border border-[#C4C9CF] flex items-center justify-center text-[#FF5A1F]">
-                      <FileText className="w-4 h-4" />
+                    <div className="w-9 h-9 rounded-xl bg-white border border-[#C4C9CF] flex items-center justify-center p-1.5 shrink-0 shadow-xs">
+                      <img src="/assets/3d/doc-3d.png" alt="Document" className="w-full h-full object-contain" />
                     </div>
                     <div>
                       <div className="font-sans font-medium text-xs text-[#0F1115] truncate max-w-sm">

@@ -682,7 +682,7 @@ export const PrintDispatchModal: React.FC<PrintDispatchModalProps> = ({
                     onClick={() => void finalizePrintedJob()}
                     className="w-full h-11 rounded-full bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-sans font-bold flex items-center justify-center gap-2 cursor-pointer transition-colors"
                   >
-                    <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+                    <img src="/assets/3d/thumbs-up-3d.png" alt="Done" className="w-5 h-5 object-contain" />
                     <span>Printing Done — Notify Customer &amp; Delete Job</span>
                   </button>
                   <div className="grid grid-cols-2 gap-2">
@@ -709,7 +709,7 @@ export const PrintDispatchModal: React.FC<PrintDispatchModalProps> = ({
                       }}
                       className="h-9 rounded-full bg-black/10 hover:bg-black/20 text-[#0F1115] text-xs font-sans font-semibold flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <XCircle className="w-3.5 h-3.5" aria-hidden="true" />
+                      <img src="/assets/3d/thumbs-down-3d.png" alt="Cancelled" className="w-4 h-4 object-contain" />
                       <span>Cancelled (Keep)</span>
                     </button>
                   </div>

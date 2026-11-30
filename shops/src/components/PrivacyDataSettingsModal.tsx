@@ -180,8 +180,8 @@ export const PrivacyDataSettingsModal: React.FC<PrivacyDataSettingsModalProps> =
         <div className="p-4 sm:px-6 sm:py-4 border-b border-white/10 bg-neutral-900 shrink-0 space-y-3">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-[#D93200]/20 text-[#FF3B00] border border-[#FF3B00]/30 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-xl bg-transparent flex items-center justify-center shrink-0">
+                <img src="/assets/3d/shield-3d.png" alt="Privacy Shield" className="w-8 h-8 object-contain" />
               </div>
               <div>
                 <h3 className="font-serif font-black text-base text-white">
@@ -509,7 +509,7 @@ export const PrivacyDataSettingsModal: React.FC<PrivacyDataSettingsModalProps> =
             <div className="space-y-4">
               <div className="p-4 rounded-2xl bg-rose-950/40 border border-rose-500/30 text-rose-200 space-y-2">
                 <div className="flex items-center gap-2 font-bold text-xs text-rose-300">
-                  <AlertTriangle className="w-4 h-4 text-rose-400" />
+                  <img src="/assets/3d/thumbs-down-3d.png" alt="Erasure" className="w-4 h-4 object-contain inline-block" />
                   <span>Right to Erasure (DPDP Act, 2023)</span>
                 </div>
                 <p className="text-[11px] leading-relaxed">

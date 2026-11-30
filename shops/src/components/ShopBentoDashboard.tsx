@@ -480,7 +480,7 @@ export function ShopBentoDashboard({
                 : 'border-black/25 bg-white text-[#0F1115] hover:border-black'
             }`}
           >
-            <Sparkles className="w-3.5 h-3.5 text-[#FF3B00]" />
+            <img src="/assets/3d/doc-plus-3d.png" alt="Services" className="w-4 h-4 object-contain" />
             <span className="text-xs font-sans font-bold tracking-wide uppercase">Services & Pricing</span>
           </button>
 
@@ -571,9 +571,15 @@ export function ShopBentoDashboard({
           
           <div className="space-y-2.5 flex-1 min-h-0 flex flex-col">
             <div className="shrink-0">
-              <h1 className="font-serif font-black text-2xl sm:text-3xl leading-[1.06] tracking-tight text-[#0F1115] text-balance">
-                {shop.shop_name}
-              </h1>
+              <div className="flex items-center justify-between gap-2">
+                <h1 className="font-serif font-black text-2xl sm:text-3xl leading-[1.06] tracking-tight text-[#0F1115] text-balance">
+                  {shop.shop_name}
+                </h1>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#FDE09B] border border-black/15 text-xs font-sans font-bold text-[#0F1115] shrink-0">
+                  <img src="/assets/3d/star-3d.png" alt="Rating" className="w-3.5 h-3.5 object-contain" />
+                  <span>4.9</span>
+                </span>
+              </div>
               <p className="mt-1.5 text-xs font-sans text-neutral-700 leading-relaxed line-clamp-2">
                 {shop.description ||
                   'Campus digital printing shop for fast assignments, notes, posters, and binding.'}
@@ -677,11 +683,11 @@ export function ShopBentoDashboard({
               <button
                 type="button"
                 onClick={() => setShowPrivacyModal(true)}
-                className="w-9 h-9 rounded-full border border-black/30 hover:border-[#D93200] hover:bg-[#D93200] text-[#0F1115] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                className="w-9 h-9 rounded-full border border-black/30 hover:border-[#D93200] bg-white flex items-center justify-center transition-all cursor-pointer p-1 shadow-xs"
                 title="Privacy & Data Protection Hub"
                 aria-label="Privacy & Data Protection Hub"
               >
-                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+                <img src="/assets/3d/shield-3d.png" alt="Privacy Shield" className="w-full h-full object-contain" />
               </button>
             </div>
 
@@ -829,8 +835,9 @@ export function ShopBentoDashboard({
                               )}
                             </div>
 
-                            <div className="text-sm font-sans font-bold text-[#0F1115] truncate">
-                              {doc?.document?.file_name || 'Customer Document'}
+                            <div className="text-sm font-sans font-bold text-[#0F1115] truncate flex items-center gap-1.5">
+                              <img src="/assets/3d/doc-3d.png" alt="Document" className="w-4 h-4 object-contain inline-block shrink-0" />
+                              <span className="truncate">{doc?.document?.file_name || 'Customer Document'}</span>
                             </div>
 
                             <div className="text-xs font-sans text-neutral-800 flex flex-wrap items-center gap-x-2 tabular-nums">

@@ -409,16 +409,17 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
 
                     <button
                       onClick={() => setRejectingOrder(order)}
-                      className="h-9 px-4 rounded-full border-2 border-rose-300 hover:bg-rose-500 hover:text-white font-mono font-bold text-xs text-rose-700 transition-all"
+                      className="h-9 px-4 rounded-full border-2 border-rose-300 hover:bg-rose-500 hover:text-white font-mono font-bold text-xs text-rose-700 transition-all flex items-center gap-1.5"
                     >
-                      Reject
+                      <img src="/assets/3d/thumbs-down-3d.png" alt="Reject" className="w-3.5 h-3.5 object-contain" />
+                      <span>Reject</span>
                     </button>
 
                     <button
                       onClick={() => handleAccept(order.id)}
                       className="h-9 px-5 rounded-full bg-[#FF5A1F] hover:bg-[#E84E16] font-mono font-bold text-xs text-white shadow-sm transition-all flex items-center justify-center gap-1.5 border-2 border-black"
                     >
-                      <Check className="w-3.5 h-3.5" />
+                      <img src="/assets/3d/thumbs-up-3d.png" alt="Accept" className="w-3.5 h-3.5 object-contain" />
                       <span>Accept & Queue</span>
                     </button>
                   </div>
@@ -491,7 +492,7 @@ export const ShopOwnerDashboard: React.FC<ShopOwnerDashboardProps> = ({
                       onClick={() => handleMarkReady(order.id)}
                       className="h-9 px-5 rounded-full bg-[#FF5A1F] hover:bg-[#E84E16] font-mono font-bold text-xs text-white shadow-sm flex items-center justify-center gap-1.5 border-2 border-black transition-all"
                     >
-                      <Check className="w-3.5 h-3.5" />
+                      <img src="/assets/3d/thumbs-up-3d.png" alt="Ready" className="w-3.5 h-3.5 object-contain" />
                       <span>Mark Ready for Pickup</span>
                     </button>
                   </div>

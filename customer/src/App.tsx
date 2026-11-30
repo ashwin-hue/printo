@@ -140,15 +140,15 @@ export interface NormalizedShopService {
 function renderServiceIcon(iconType: string) {
   switch (iconType) {
     case 'document':
-      return <FileText className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+      return <img src="/assets/3d/doc-3d.png" alt="Document" className="w-5 h-5 object-contain" />;
     case 'laser':
-      return <Printer className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+      return <img src="/assets/3d/doc-3d.png" alt="Laser Printing" className="w-5 h-5 object-contain" />;
     case 'binding':
       return <BookOpen className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
     case 'photo':
       return <ImageIcon className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
     case 'passport':
-      return <User className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
+      return <img src="/assets/3d/user-3d.png" alt="Passport & ID" className="w-5 h-5 object-contain" />;
     case 'card':
       return <CreditCard className="w-4 h-4 text-[#D93200]" aria-hidden="true" />;
     case 'banner':
@@ -1868,8 +1868,8 @@ export function App() {
           role="status"
           className="fixed bottom-5 left-5 z-50 px-4 py-3 rounded-[20px] bg-black text-white text-xs font-sans shadow-2xl border-2 border-[#FDE09B] flex items-center gap-3 animate-panel-in max-w-md"
         >
-          <div className="w-8 h-8 rounded-full bg-[#FDE09B] text-[#0F1115] flex items-center justify-center shrink-0">
-            <BellRing className="w-4 h-4" aria-hidden="true" />
+          <div className="w-8 h-8 rounded-full bg-[#FDE09B] text-[#0F1115] flex items-center justify-center shrink-0 p-1">
+            <img src="/assets/3d/thumbs-up-3d.png" alt="Ready" className="w-full h-full object-contain" />
           </div>
           <div className="min-w-0 flex-1">
             <div className="font-bold text-[#FDE09B]">
@@ -2228,9 +2228,15 @@ export function App() {
                                     {s.city ? `, ${s.city}` : ''}
                                   </span>
                                 </div>
-                                <span className="px-2 py-0.5 rounded-full bg-[#FDE09B] border border-black/15 text-[10px] font-sans font-semibold text-[#0F1115] shrink-0 hidden sm:inline-block">
-                                  {primaryService}
-                                </span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[#FDE09B]/80 border border-black/15 text-[10px] font-sans font-bold text-[#0F1115]">
+                                    <img src="/assets/3d/star-3d.png" alt="Rating" className="w-3 h-3 object-contain" />
+                                    <span>4.9</span>
+                                  </span>
+                                  <span className="px-2 py-0.5 rounded-full bg-[#FDE09B] border border-black/15 text-[10px] font-sans font-semibold text-[#0F1115] hidden sm:inline-block">
+                                    {primaryService}
+                                  </span>
+                                </div>
                               </div>
 
                               <h3 className="font-serif font-bold text-lg text-[#0F1115] leading-snug truncate text-balance">
@@ -2410,7 +2416,7 @@ export function App() {
                       className="p-3.5 rounded-[18px] bg-emerald-950 text-white border border-emerald-400/50 flex items-start justify-between gap-3 shadow-sm"
                     >
                       <div className="flex items-start gap-2.5 min-w-0">
-                        <BellRing className="w-4 h-4 text-[#FDE09B] shrink-0 mt-0.5" aria-hidden="true" />
+                        <img src="/assets/3d/thumbs-up-3d.png" alt="Ready" className="w-5 h-5 object-contain shrink-0 mt-0.5" />
                         <div className="min-w-0">
                           <div className="text-xs font-sans font-bold text-[#FDE09B]">
                             {(alertItem.title || 'Ready for Pickup').replace(/\s*\(ID:\s*\d+\)/i, '')}
@@ -2890,7 +2896,10 @@ export function App() {
                               </span>
                             )}
                             {svc.badge && (
-                              <span className="px-1.5 py-0.2 rounded bg-black/5 text-neutral-700 font-mono text-[10px]">
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-[#FDE09B]/70 border border-black/10 text-neutral-800 font-mono text-[10px] font-semibold">
+                                {svc.badge.toLowerCase().includes('pop') && (
+                                  <img src="/assets/3d/star-3d.png" alt="Popular" className="w-3 h-3 object-contain" />
+                                )}
                                 {svc.badge}
                               </span>
                             )}
@@ -2996,7 +3005,7 @@ export function App() {
                         </div>
 
                         <label className="px-3.5 py-1.5 rounded-full bg-white border border-black/25 hover:border-[#D93200] text-xs font-sans font-semibold text-[#0F1115] flex items-center gap-1.5 transition-colors cursor-pointer shrink-0 shadow-xs">
-                          <FilePlus2 className="w-3.5 h-3.5 text-[#D93200]" aria-hidden="true" />
+                          <img src="/assets/3d/doc-plus-3d.png" alt="Add" className="w-4 h-4 object-contain" />
                           <span>Add files</span>
                           <input
                             type="file"
@@ -3013,8 +3022,8 @@ export function App() {
 
                       {/* Centered Document Sheet Preview */}
                       {files.length === 0 ? (
-                        <label className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-black/25 hover:border-[#D93200] rounded-[18px] bg-[#FDE09B]/35 hover:bg-[#FDE09B]/55 cursor-pointer transition-colors">
-                          <Upload className="w-7 h-7 text-[#D93200] mb-2" aria-hidden="true" />
+                        <label className="flex flex-col items-center justify-center p-8 border-2 border-dashed border-black/25 hover:border-[#D93200] rounded-[18px] bg-[#FDE09B]/35 hover:bg-[#FDE09B]/55 cursor-pointer transition-colors group">
+                          <img src="/assets/3d/doc-plus-3d.png" alt="Upload" className="w-12 h-12 object-contain mb-2 group-hover:scale-105 transition-transform" />
                           <span className="text-xs font-sans font-bold text-[#0F1115] text-center">
                             Click to pick PDF, DOCX, or Image
                           </span>

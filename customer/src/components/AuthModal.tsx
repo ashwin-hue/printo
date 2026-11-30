@@ -204,6 +204,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                   onClick={() => handleFastDemoLogin(0)}
                   className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white hover:text-black border border-white/20 text-[11px] font-mono transition-all flex items-center gap-1.5"
                 >
+                  <img src="/assets/3d/user-3d.png" alt="User" className="w-3.5 h-3.5 object-contain" />
                   <span>Priya Sharma</span>
                   <span className="text-[9px] opacity-60">(Student)</span>
                 </button>
@@ -212,6 +213,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({ isOpen, onClose, onSuccess
                   onClick={() => handleFastDemoLogin(1)}
                   className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white hover:text-black border border-white/20 text-[11px] font-mono transition-all flex items-center gap-1.5"
                 >
+                  <img src="/assets/3d/user-3d.png" alt="User" className="w-3.5 h-3.5 object-contain" />
                   <span>Amit Patel</span>
                   <span className="text-[9px] opacity-60">(Shop)</span>
                 </button>

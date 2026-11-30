@@ -228,11 +228,11 @@ export const ShopNavbar: React.FC<ShopNavbarProps> = ({
           {/* Shop Owner Profile Pill */}
           <button
             onClick={onOpenAuth}
-            className="flex items-center gap-1.5 p-1 rounded-full border border-black/30 hover:border-black bg-white transition-all"
+            className="flex items-center gap-1.5 p-1 rounded-full border border-black/30 hover:border-black bg-white transition-all shadow-xs"
             title="Operator Account"
           >
             <img
-              src={user.avatar || 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=150'}
+              src={user.avatar || '/assets/3d/user-3d.png'}
               alt={user.name}
               className="w-6 h-6 rounded-full object-cover"
             />

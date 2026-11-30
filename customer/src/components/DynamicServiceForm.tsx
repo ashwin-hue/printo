@@ -644,7 +644,7 @@ function renderControl({
               onChange={handleFileUpload}
               className="hidden"
             />
-            <UploadCloud className="w-6 h-6 text-[#FF3B00] mx-auto mb-1.5" />
+            <img src="/assets/3d/doc-plus-3d.png" alt="Upload" className="w-10 h-10 object-contain mx-auto mb-1.5" />
             <div className="text-xs font-semibold text-white">
               Click or drag files here to upload
             </div>
@@ -667,7 +667,7 @@ function renderControl({
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
                       {isPdf ? (
-                        <FileText className="w-4 h-4 text-rose-400 shrink-0" />
+                        <img src="/assets/3d/doc-3d.png" alt="PDF Document" className="w-4 h-4 object-contain shrink-0" />
                       ) : (
                         <ImageIcon className="w-4 h-4 text-sky-400 shrink-0" />
                       )}

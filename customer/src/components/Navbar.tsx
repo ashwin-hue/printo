@@ -190,11 +190,11 @@ export const Navbar: React.FC<NavbarProps> = ({
             {/* User Avatar / Sign In */}
             <button
               onClick={onOpenAuth}
-              className="flex items-center gap-2 h-8 px-2.5 rounded-full border border-black/30 hover:border-black bg-white transition-all"
+              className="flex items-center gap-2 h-8 px-2.5 rounded-full border border-black/30 hover:border-black bg-white transition-all shadow-xs"
               title="Account"
             >
               <img
-                src={user.avatar || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150'}
+                src={user.avatar || '/assets/3d/user-3d.png'}
                 alt={user.name}
                 className="w-5 h-5 rounded-full object-cover"
               />
@@ -206,7 +206,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onClick={() => setActiveTab('order_wizard')}
               className="h-8 px-4 rounded-full bg-[#FF5A1F] hover:bg-[#E84E16] text-white font-mono font-bold text-xs shadow-sm hover:-translate-y-0.5 transition-all flex items-center gap-1.5 border border-black"
             >
-              <FileText className="w-3.5 h-3.5" />
+              <img src="/assets/3d/doc-plus-3d.png" alt="Print" className="w-3.5 h-3.5 object-contain" />
               <span>Print</span>
             </button>
 

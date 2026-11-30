@@ -63,8 +63,8 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
     >
       <div className="p-4 sm:p-5 rounded-[24px] bg-[#FAF9F6] text-[#0F1115] border-2 border-black/15 shadow-2xl space-y-3.5 backdrop-blur-md">
         <div className="flex items-start gap-3">
-          <div className="w-9 h-9 rounded-xl bg-[#FDE09B] text-[#D93200] border border-black/10 flex items-center justify-center shrink-0 mt-0.5">
-            <Cookie className="w-5 h-5" />
+          <div className="w-9 h-9 rounded-xl bg-[#FDE09B] border border-black/10 flex items-center justify-center shrink-0 mt-0.5 p-1">
+            <img src="/assets/3d/shield-3d.png" alt="Privacy Shield" className="w-full h-full object-contain" />
           </div>
 
           <div className="min-w-0 flex-1 space-y-1">

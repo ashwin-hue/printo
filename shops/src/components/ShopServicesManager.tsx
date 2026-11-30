@@ -363,13 +363,13 @@ export const ShopServicesManager: React.FC<ShopServicesManagerProps> = ({
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <div
-                          className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs ${
+                          className={`w-9 h-9 rounded-xl flex items-center justify-center font-bold text-xs p-1.5 ${
                             isEnabled
                               ? 'bg-[#FF3B00]/15 text-[#D93200] border border-[#FF3B00]/30'
                               : 'bg-black/5 text-neutral-500'
                           }`}
                         >
-                          <Printer className="w-4 h-4" />
+                          <img src="/assets/3d/doc-3d.png" alt="Service" className="w-full h-full object-contain" />
                         </div>
                         <div>
                           <h4 className="font-serif font-bold text-sm text-[#0F1115] leading-tight">

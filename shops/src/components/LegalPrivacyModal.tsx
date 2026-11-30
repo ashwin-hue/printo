@@ -43,8 +43,8 @@ export const LegalPrivacyModal: React.FC<LegalPrivacyModalProps> = ({
         <div className="p-4 sm:px-6 sm:py-4 border-b border-white/10 bg-neutral-900 shrink-0 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-[#D93200]/20 text-[#FF3B00] border border-[#FF3B00]/30 flex items-center justify-center shrink-0">
-                <ShieldCheck className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-xl bg-transparent flex items-center justify-center shrink-0">
+                <img src="/assets/3d/shield-3d.png" alt="Privacy Shield" className="w-8 h-8 object-contain" />
               </div>
               <div>
                 <h2 className="font-serif font-black text-lg text-white">
