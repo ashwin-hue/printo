@@ -85,9 +85,19 @@ const TABLES = [
   'order_items',
   'order_specifications',
   'order_files',
+  'privacy_consents',
+  'data_subject_requests',
+  'data_retention_rules',
 ];
 
 const RELATIONSHIPS = [
+  // privacy_consents <-> profiles
+  { type: 'object', table: 'privacy_consents', name: 'user_profile', fk: 'user_id' },
+  { type: 'array', table: 'profiles', name: 'privacy_consents', refTable: 'privacy_consents', refCol: 'user_id' },
+
+  // data_subject_requests <-> profiles
+  { type: 'object', table: 'data_subject_requests', name: 'user_profile', fk: 'user_id' },
+  { type: 'array', table: 'profiles', name: 'data_subject_requests', refTable: 'data_subject_requests', refCol: 'user_id' },
   // service_categories <-> services
   { type: 'array', table: 'service_categories', name: 'services', refTable: 'services', refCol: 'category_id' },
   { type: 'object', table: 'services', name: 'category', fk: 'category_id' },

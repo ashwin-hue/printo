@@ -23,6 +23,8 @@ import {
   RotateCw,
   Search,
   Sparkles,
+  ShieldCheck,
+  Cookie,
   Upload,
   FileText,
   Store,
@@ -34,6 +36,10 @@ import {
   X
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { CookieConsentBanner } from './components/CookieConsentBanner';
+import { CookiePreferencesModal } from './components/CookiePreferencesModal';
+import { LegalPrivacyModal, type LegalDocType } from './components/LegalPrivacyModal';
+import { PrivacyDataSettingsModal } from './components/PrivacyDataSettingsModal';
 import { nhost, isNhostConfigured } from './services/nhostClient';
 import {
   fetchShops,
@@ -147,6 +153,9 @@ export function App() {
   const [showQrScanner, setShowQrScanner] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
   const [showSortMenu, setShowSortMenu] = useState(false);
+  const [showPrivacySettings, setShowPrivacySettings] = useState(false);
+  const [showCookiePreferences, setShowCookiePreferences] = useState(false);
+  const [legalModalDoc, setLegalModalDoc] = useState<LegalDocType | null>(null);
   const pendingScannedShopRef = useRef<string | null>(null);
   const sortMenuRef = useRef<HTMLDivElement | null>(null);
   const mapSectionRef = useRef<HTMLElement | null>(null);
@@ -2469,20 +2478,76 @@ export function App() {
                   <RefreshCw className={`w-4 h-4 text-neutral-700 ${portalLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
                   <span>Refresh Shops &amp; Orders</span>
                 </button>
+
+                {/* Privacy, DPDP Rights & Data Settings */}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    setShowPrivacySettings(true);
+                  }}
+                  className="w-full p-3.5 rounded-[18px] bg-white border border-black/15 hover:border-black hover:bg-[#FAF9F6] text-xs font-sans font-bold text-[#0F1115] flex items-center justify-between transition-colors cursor-pointer"
+                >
+                  <span className="flex items-center gap-2.5">
+                    <ShieldCheck className="w-4 h-4 text-[#D93200]" aria-hidden="true" />
+                    <span>Privacy, Cookies &amp; Data</span>
+                  </span>
+                  <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-black/5 text-neutral-600">
+                    DPDP 2023
+                  </span>
+                </button>
               </div>
             </div>
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowProfileMenu(false);
-                handleSignOut();
-              }}
-              className="w-full h-11 rounded-full bg-black hover:bg-[#D93200] text-white text-xs font-sans font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0"
-            >
-              <LogOut className="w-4 h-4" aria-hidden="true" />
-              <span>Sign Out</span>
-            </button>
+            <div className="space-y-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowProfileMenu(false);
+                  handleSignOut();
+                }}
+                className="w-full h-11 rounded-full bg-black hover:bg-[#D93200] text-white text-xs font-sans font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" aria-hidden="true" />
+                <span>Sign Out</span>
+              </button>
+
+              {/* Legal & Policy Links Footer */}
+              <div className="pt-2 border-t border-black/10 flex items-center justify-center gap-2.5 text-[11px] text-neutral-500 font-sans">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    setLegalModalDoc('privacy');
+                  }}
+                  className="hover:text-black cursor-pointer underline"
+                >
+                  Privacy Policy
+                </button>
+                <span>&bull;</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    setLegalModalDoc('cookies');
+                  }}
+                  className="hover:text-black cursor-pointer underline"
+                >
+                  Cookie Policy
+                </button>
+                <span>&bull;</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowProfileMenu(false);
+                    setLegalModalDoc('terms');
+                  }}
+                  className="hover:text-black cursor-pointer underline"
+                >
+                  Terms
+                </button>
+              </div>
+            </div>
           </aside>
         </div>
       )}
@@ -3799,6 +3864,60 @@ export function App() {
             setActiveView('discover');
             openPrintFlow(shop);
           }}
+        />
+      )}
+
+      {/* Cookie Consent Floating Banner */}
+      <CookieConsentBanner
+        userId={sessionUser?.id}
+        onOpenPreferences={() => setShowCookiePreferences(true)}
+        onOpenPrivacyPolicy={() => setLegalModalDoc('privacy')}
+        onOpenCookiePolicy={() => setLegalModalDoc('cookies')}
+      />
+
+      {/* Cookie Preferences Modal */}
+      <CookiePreferencesModal
+        isOpen={showCookiePreferences}
+        onClose={() => setShowCookiePreferences(false)}
+        userId={sessionUser?.id}
+        onOpenPrivacyPolicy={() => setLegalModalDoc('privacy')}
+        onOpenCookiePolicy={() => setLegalModalDoc('cookies')}
+      />
+
+      {/* Legal & Compliance Modal (Privacy, Cookies, Terms, Retention) */}
+      <LegalPrivacyModal
+        isOpen={legalModalDoc !== null}
+        initialDoc={legalModalDoc || 'privacy'}
+        onClose={() => setLegalModalDoc(null)}
+        onOpenCookiePreferences={() => {
+          setLegalModalDoc(null);
+          setShowCookiePreferences(true);
+        }}
+      />
+
+      {/* User Account Privacy & DPDP Data Settings Modal */}
+      {sessionUser && (
+        <PrivacyDataSettingsModal
+          isOpen={showPrivacySettings}
+          onClose={() => setShowPrivacySettings(false)}
+          userId={sessionUser.id}
+          profile={{
+            id: sessionUser.id,
+            email: sessionUser.email || '',
+            full_name: sessionUser.displayName || '',
+            phone: sessionUser.phoneNumber || '',
+            role: 'customer',
+            avatar_url: null,
+            created_at: sessionUser.createdAt || new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }}
+          onProfileUpdated={(updated) => {
+            setSessionUser((prev: any) =>
+              prev ? { ...prev, displayName: updated.full_name || prev.displayName, phoneNumber: updated.phone || prev.phoneNumber } : prev
+            );
+          }}
+          onOpenLegalModal={(doc) => setLegalModalDoc(doc)}
+          onOpenCookiePreferences={() => setShowCookiePreferences(true)}
         />
       )}
     </div>

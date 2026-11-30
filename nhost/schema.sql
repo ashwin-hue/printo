@@ -867,7 +867,40 @@ END $$;
 -- Fixes foreign key restriction errors (e.g. orders_shop_id_fkey) during shop/order deletions
 -- ==============================================================================
 DO $$
+DECLARE
+    r RECORD;
 BEGIN
+  -- 1. Dynamically alter any FK referencing shops, orders, or documents to ON DELETE CASCADE
+  FOR r IN (
+    SELECT 
+      tc.table_schema, 
+      tc.table_name, 
+      tc.constraint_name,
+      kcu.column_name,
+      ccu.table_name AS foreign_table_name,
+      ccu.column_name AS foreign_column_name
+    FROM information_schema.table_constraints AS tc 
+    JOIN information_schema.key_column_usage AS kcu
+      ON tc.constraint_name = kcu.constraint_name
+      AND tc.table_schema = kcu.table_schema
+    JOIN information_schema.constraint_column_usage AS ccu
+      ON ccu.constraint_name = tc.constraint_name
+      AND ccu.table_schema = tc.table_schema
+    WHERE tc.constraint_type = 'FOREIGN KEY' 
+      AND tc.table_schema = 'public'
+      AND ccu.table_name IN ('shops', 'orders', 'documents')
+  ) LOOP
+    BEGIN
+      EXECUTE format('ALTER TABLE %I.%I DROP CONSTRAINT IF EXISTS %I;', r.table_schema, r.table_name, r.constraint_name);
+      EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES %I.%I(%I) ON DELETE CASCADE;',
+        r.table_schema, r.table_name, r.constraint_name, r.column_name, r.table_schema, r.foreign_table_name, r.foreign_column_name);
+    EXCEPTION
+      WHEN OTHERS THEN
+        NULL;
+    END;
+  END LOOP;
+
+  -- 2. Explicit named FK checks as fallback
   IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'orders') THEN
     ALTER TABLE public.orders DROP CONSTRAINT IF EXISTS orders_shop_id_fkey;
     ALTER TABLE public.orders
@@ -943,7 +976,74 @@ BEGIN
       ADD CONSTRAINT order_files_order_id_fkey
       FOREIGN KEY (order_id) REFERENCES public.orders(id) ON DELETE CASCADE;
   END IF;
+
+  IF EXISTS (SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'shop_service_offerings') THEN
+    ALTER TABLE public.shop_service_offerings DROP CONSTRAINT IF EXISTS shop_service_offerings_shop_id_fkey;
+    ALTER TABLE public.shop_service_offerings
+      ADD CONSTRAINT shop_service_offerings_shop_id_fkey
+      FOREIGN KEY (shop_id) REFERENCES public.shops(id) ON DELETE CASCADE;
+  END IF;
 END $$;
+
+-- ==============================================================================
+-- 15. PRIVACY, CONSENT & DATA PROTECTION TABLES
+-- DPDP Act 2023 compliant consent logging, data subject requests & retention rules
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS public.privacy_consents (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID REFERENCES public.profiles(id) ON DELETE CASCADE,
+  anonymous_id VARCHAR(100),
+  consent_status VARCHAR(50) NOT NULL DEFAULT 'essential',
+  essential BOOLEAN DEFAULT true NOT NULL,
+  functional BOOLEAN DEFAULT false NOT NULL,
+  analytics BOOLEAN DEFAULT false NOT NULL,
+  marketing BOOLEAN DEFAULT false NOT NULL,
+  policy_version VARCHAR(20) DEFAULT '1.0' NOT NULL,
+  user_agent TEXT,
+  created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_privacy_consents_user_id ON public.privacy_consents(user_id);
+CREATE INDEX IF NOT EXISTS idx_privacy_consents_anon_id ON public.privacy_consents(anonymous_id);
+
+CREATE TABLE IF NOT EXISTS public.data_subject_requests (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id UUID NOT NULL REFERENCES public.profiles(id) ON DELETE CASCADE,
+  request_type VARCHAR(50) NOT NULL,
+  status VARCHAR(50) DEFAULT 'pending' NOT NULL,
+  request_details JSONB DEFAULT '{}'::jsonb NOT NULL,
+  resolution_notes TEXT,
+  completed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ DEFAULT NOW() NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_data_subject_requests_user_id ON public.data_subject_requests(user_id);
+CREATE INDEX IF NOT EXISTS idx_data_subject_requests_status ON public.data_subject_requests(status);
+
+CREATE TABLE IF NOT EXISTS public.data_retention_rules (
+  category VARCHAR(100) PRIMARY KEY,
+  description TEXT NOT NULL,
+  retention_hours INTEGER NOT NULL,
+  action VARCHAR(50) DEFAULT 'delete' NOT NULL,
+  is_active BOOLEAN DEFAULT true NOT NULL,
+  updated_at TIMESTAMPTZ DEFAULT NOW() NOT NULL
+);
+
+INSERT INTO public.data_retention_rules (category, description, retention_hours, action, is_active)
+VALUES
+  ('ready_pickup_files', 'Uploaded documents and order blobs after marked ready for collection', 8, 'delete', true),
+  ('temporary_upload_drafts', 'Uploaded files for abandoned or unsubmitted order drafts', 24, 'delete', true),
+  ('cancelled_order_files', 'Uploaded files and attachments for cancelled or rejected print orders', 24, 'delete', true),
+  ('completed_order_metadata', 'Completed order line items and financial references for accounting & shop payout verification', 8760, 'anonymize', true),
+  ('anonymous_consent_records', 'Anonymous visitor cookie consent preferences', 4320, 'delete', true)
+ON CONFLICT (category) DO UPDATE
+SET
+  description = EXCLUDED.description,
+  retention_hours = EXCLUDED.retention_hours,
+  updated_at = NOW();
+
 
 
 

@@ -1084,6 +1084,7 @@ export function App() {
       scanningPrinters={scanningPrinters}
       ordersLoading={ordersLoading}
       sessionEmail={sessionUser.email}
+      sessionUserId={sessionUser?.id}
       usbNotice={usbNotice}
       onRefresh={() => refreshDashboardData(shop)}
       onRefreshPrinters={scanLocalPrinters}

@@ -719,6 +719,112 @@ export async function cleanupCustomerNotifiedOrders(ordersToDelete: Order[]): Pr
   return { deletedOrderIds, deletedFiles, permissionMissing };
 }
 
+/**
+ * Executes automated data retention purge based on configurable rules in data_retention_rules.
+ * Automatically purges expired ready-for-collection files (8h) and cancelled orders (24h).
+ */
+export async function runConfiguredDataRetentionCleanup(): Promise<{
+  purgedOrdersCount: number;
+  purgedFilesCount: number;
+}> {
+  try {
+    let pickupTtlMs = 8 * 3600000;
+    let cancelledTtlMs = 24 * 3600000;
+
+    try {
+      const rulesRes = await nhost.graphql.request<{
+        data_retention_rules: { category: string; retention_hours: number; is_active: boolean }[];
+      }>({
+        query: `
+          query GetRetentionRules {
+            data_retention_rules(where: { is_active: { _eq: true } }) {
+              category
+              retention_hours
+              is_active
+            }
+          }
+        `,
+      });
+
+      const rules = rulesRes.body?.data?.data_retention_rules || [];
+      for (const r of rules) {
+        if (r.category === 'ready_pickup_files') pickupTtlMs = r.retention_hours * 3600000;
+        if (r.category === 'cancelled_order_files') cancelledTtlMs = r.retention_hours * 3600000;
+      }
+    } catch {
+      // Use defaults if table pending
+    }
+
+    const cutoffPickup = new Date(Date.now() - pickupTtlMs).toISOString();
+    const cutoffCancelled = new Date(Date.now() - cancelledTtlMs).toISOString();
+
+    const ordersQuery = `
+      query GetExpiredOrdersForPurge($cutoffPickup: timestamptz!, $cutoffCancelled: timestamptz!) {
+        expired_pickup: orders(
+          where: {
+            status: { _in: [ready_for_collection, completed] }
+            _or: [
+              { completed_at: { _lt: $cutoffPickup } }
+              { updated_at: { _lt: $cutoffPickup } }
+            ]
+          }
+          limit: 50
+        ) {
+          id
+          order_documents {
+            document {
+              id
+              storage_file_id
+            }
+          }
+        }
+        expired_cancelled: orders(
+          where: {
+            status: { _in: [cancelled, rejected] }
+            updated_at: { _lt: $cutoffCancelled }
+          }
+          limit: 50
+        ) {
+          id
+          order_documents {
+            document {
+              id
+              storage_file_id
+            }
+          }
+        }
+      }
+    `;
+
+    const res = await nhost.graphql.request<{
+      expired_pickup: Order[];
+      expired_cancelled: Order[];
+    }>({
+      query: ordersQuery,
+      variables: { cutoffPickup, cutoffCancelled },
+    });
+
+    const expiredOrders = [
+      ...(res.body?.data?.expired_pickup || []),
+      ...(res.body?.data?.expired_cancelled || []),
+    ];
+
+    if (expiredOrders.length === 0) {
+      return { purgedOrdersCount: 0, purgedFilesCount: 0 };
+    }
+
+    const { deletedOrderIds, deletedFiles } = await cleanupCustomerNotifiedOrders(expiredOrders);
+    return {
+      purgedOrdersCount: deletedOrderIds.length,
+      purgedFilesCount: deletedFiles,
+    };
+  } catch (err) {
+    console.warn('Configured data retention cleanup skipped:', err);
+    return { purgedOrdersCount: 0, purgedFilesCount: 0 };
+  }
+}
+
+
 // ==============================================================================
 // DYNAMIC SERVICE CATALOG & MARKETPLACE FUNCTIONS
 // ==============================================================================

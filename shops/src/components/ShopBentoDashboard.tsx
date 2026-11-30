@@ -21,6 +21,8 @@ import {
   Usb,
   Sparkles,
   SlidersHorizontal,
+  ShieldCheck,
+  Cookie,
   X
 } from 'lucide-react';
 import QRCode from 'qrcode';
@@ -35,6 +37,10 @@ import {
 import { OpenFreeMapPicker, type SelectedLocation } from './OpenFreeMapPicker';
 import { PrintDispatchModal } from './PrintDispatchModal';
 import { ShopServicesManager } from './ShopServicesManager';
+import { CookieConsentBanner } from './CookieConsentBanner';
+import { CookiePreferencesModal } from './CookiePreferencesModal';
+import { LegalPrivacyModal, type LegalDocType } from './LegalPrivacyModal';
+import { PrivacyDataSettingsModal } from './PrivacyDataSettingsModal';
 
 const AVAILABLE_SHOP_SERVICES = [
   'Laser Printing',
@@ -54,6 +60,7 @@ interface ShopBentoDashboardProps {
   scanningPrinters: boolean;
   ordersLoading: boolean;
   sessionEmail?: string;
+  sessionUserId?: string;
   usbNotice?: string | null;
   onRefresh: () => void;
   onRefreshPrinters: () => Promise<void>;
@@ -93,6 +100,7 @@ export function ShopBentoDashboard({
   scanningPrinters,
   ordersLoading,
   sessionEmail,
+  sessionUserId,
   usbNotice,
   onRefresh,
   onRefreshPrinters,
@@ -124,6 +132,9 @@ export function ShopBentoDashboard({
   const [verifyingPwd, setVerifyingPwd] = useState(false);
   const [pwdError, setPwdError] = useState<string | null>(null);
   const [dashboardView, setDashboardView] = useState<'queue' | 'services'>('queue');
+  const [showPrivacyModal, setShowPrivacyModal] = useState(false);
+  const [showCookiePreferences, setShowCookiePreferences] = useState(false);
+  const [legalModalDoc, setLegalModalDoc] = useState<LegalDocType | null>(null);
 
   const [editName, setEditName] = useState(shop.shop_name || '');
   const [editDesc, setEditDesc] = useState(shop.description || '');
@@ -651,16 +662,46 @@ export function ShopBentoDashboard({
             </div>
           </div>
 
-          <div className="shrink-0 flex items-center justify-start pt-2.5 border-t border-black/10">
-            <button
-              type="button"
-              onClick={openSettingsModal}
-              className="w-9 h-9 rounded-full border border-black/30 hover:border-[#D93200] hover:bg-[#D93200] text-[#0F1115] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
-              title="Shop Settings"
-              aria-label="Shop Settings"
-            >
-              <Settings className="w-4 h-4" aria-hidden="true" />
-            </button>
+          <div className="shrink-0 flex items-center justify-between pt-2.5 border-t border-black/10">
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={openSettingsModal}
+                className="w-9 h-9 rounded-full border border-black/30 hover:border-[#D93200] hover:bg-[#D93200] text-[#0F1115] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Shop Settings"
+                aria-label="Shop Settings"
+              >
+                <Settings className="w-4 h-4" aria-hidden="true" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setShowPrivacyModal(true)}
+                className="w-9 h-9 rounded-full border border-black/30 hover:border-[#D93200] hover:bg-[#D93200] text-[#0F1115] hover:text-white flex items-center justify-center transition-colors cursor-pointer"
+                title="Privacy & Data Protection Hub"
+                aria-label="Privacy & Data Protection Hub"
+              >
+                <ShieldCheck className="w-4 h-4" aria-hidden="true" />
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 text-[10px] text-neutral-500 font-sans">
+              <button
+                type="button"
+                onClick={() => setLegalModalDoc('privacy')}
+                className="hover:text-black cursor-pointer underline"
+              >
+                Privacy
+              </button>
+              <span>&bull;</span>
+              <button
+                type="button"
+                onClick={() => setLegalModalDoc('cookies')}
+                className="hover:text-black cursor-pointer underline"
+              >
+                Cookies
+              </button>
+            </div>
           </div>
         </aside>
 
@@ -1552,6 +1593,54 @@ export function ShopBentoDashboard({
           onClose={() => setActivePrintOrder(null)}
         />
       )}
+
+      {/* Cookie Consent Floating Banner */}
+      <CookieConsentBanner
+        userId={sessionUserId}
+        onOpenPreferences={() => setShowCookiePreferences(true)}
+        onOpenPrivacyPolicy={() => setLegalModalDoc('privacy')}
+        onOpenCookiePolicy={() => setLegalModalDoc('cookies')}
+      />
+
+      {/* Cookie Preferences Modal */}
+      <CookiePreferencesModal
+        isOpen={showCookiePreferences}
+        onClose={() => setShowCookiePreferences(false)}
+        userId={sessionUserId}
+        onOpenPrivacyPolicy={() => setLegalModalDoc('privacy')}
+        onOpenCookiePolicy={() => setLegalModalDoc('cookies')}
+      />
+
+      {/* Legal & Compliance Modal (Privacy, Cookies, Terms, Retention) */}
+      <LegalPrivacyModal
+        isOpen={legalModalDoc !== null}
+        initialDoc={legalModalDoc || 'privacy'}
+        onClose={() => setLegalModalDoc(null)}
+        onOpenCookiePreferences={() => {
+          setLegalModalDoc(null);
+          setShowCookiePreferences(true);
+        }}
+      />
+
+      {/* Shop Owner Privacy & DPDP Data Settings Modal */}
+      <PrivacyDataSettingsModal
+        isOpen={showPrivacyModal}
+        onClose={() => setShowPrivacyModal(false)}
+        userId={sessionUserId || shop.owner_id || shop.id}
+        shop={shop}
+        profile={{
+          id: sessionUserId || shop.owner_id || shop.id,
+          email: sessionEmail || shop.email || '',
+          full_name: shop.shop_name || 'Shop Owner',
+          phone: shop.phone || '',
+          role: 'shop_owner',
+          avatar_url: null,
+          created_at: shop.created_at || new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }}
+        onOpenLegalModal={(doc) => setLegalModalDoc(doc)}
+        onOpenCookiePreferences={() => setShowCookiePreferences(true)}
+      />
 
     </div>
   );

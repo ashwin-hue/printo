@@ -449,3 +449,52 @@ export interface BucketFile {
   uploadedByUserId?: string | null;
   metadata?: Record<string, any> | null;
 }
+
+// 24. privacy_consents
+export interface PrivacyConsent {
+  id: string;
+  user_id?: string | null;
+  anonymous_id?: string | null;
+  consent_status: 'all' | 'essential' | 'custom' | 'withdrawn';
+  essential: boolean;
+  functional: boolean;
+  analytics: boolean;
+  marketing: boolean;
+  policy_version: string;
+  user_agent?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// 25. data_subject_requests
+export interface DataSubjectRequest {
+  id: string;
+  user_id: string;
+  request_type: 'export' | 'deletion' | 'correction';
+  status: 'pending' | 'processing' | 'completed' | 'rejected';
+  request_details: Record<string, any>;
+  resolution_notes?: string | null;
+  completed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+// 26. data_retention_rules
+export interface DataRetentionRule {
+  category: string;
+  description: string;
+  retention_hours: number;
+  action: 'delete' | 'anonymize';
+  is_active: boolean;
+  updated_at: string;
+}
+
+export interface CookiePreferences {
+  essential: boolean;
+  functional: boolean;
+  analytics: boolean;
+  marketing: boolean;
+  timestamp: string;
+  version: string;
+}
+

@@ -1127,6 +1127,7 @@ export async function deleteShopAndData(
     });
 
     const shopOrders = ordersRes.body?.data?.orders || [];
+    const orderIds = shopOrders.map((o) => o.id);
     const storageFileIds = Array.from(
       new Set(
         shopOrders.flatMap((o) =>
@@ -1151,42 +1152,116 @@ export async function deleteShopAndData(
       await deleteBucketFiles(storageFileIds);
     }
 
-    // 3. Delete linked orders (in case orders_shop_id_fkey is still ON DELETE RESTRICT)
-    if (shopOrders.length > 0) {
-      const delOrdersRes = await nhost.graphql.request({
-        query: `
-          mutation DeleteAllShopOrders($shopId: uuid!) {
-            delete_orders(where: { shop_id: { _eq: $shopId } }) {
-              affected_rows
-            }
-          }
-        `,
-        variables: { shopId },
-      });
-      if (delOrdersRes.body?.errors?.length) {
-        console.warn('delete_orders before delete_shops warning:', delOrdersRes.body.errors[0]?.message);
-      }
-    }
-
-    // 4. Clean up unreferenced documents metadata (non-fatal)
-    if (docIds.length > 0) {
+    // Helper for safe delete queries in case tables or permissions vary
+    const safeDelete = async (query: string, variables: Record<string, any>) => {
       try {
-        await nhost.graphql.request({
-          query: `
-            mutation DeleteShopDocs($docIds: [uuid!]!) {
-              delete_documents(where: { id: { _in: $docIds } }) {
-                affected_rows
-              }
-            }
-          `,
-          variables: { docIds },
-        });
+        await nhost.graphql.request({ query, variables });
       } catch {
-        // Non-fatal if document delete permission belongs only to document owner
+        // Non-fatal if table not tracked or permissions cascade automatically
       }
+    };
+
+    // 3. Defensive cascade of order-dependent child records (prevents RESTRICT foreign key blocks)
+    if (orderIds.length > 0) {
+      await safeDelete(
+        `mutation DelOrdDocs($orderIds: [uuid!]!) {
+          delete_order_documents(where: { order_id: { _in: $orderIds } }) { affected_rows }
+        }`,
+        { orderIds }
+      );
+      await safeDelete(
+        `mutation DelOrdHist($orderIds: [uuid!]!) {
+          delete_order_status_history(where: { order_id: { _in: $orderIds } }) { affected_rows }
+        }`,
+        { orderIds }
+      );
+      await safeDelete(
+        `mutation DelOrdFiles($orderIds: [uuid!]!) {
+          delete_order_files(where: { order_id: { _in: $orderIds } }) { affected_rows }
+        }`,
+        { orderIds }
+      );
+      await safeDelete(
+        `mutation DelOrdSpecs($orderIds: [uuid!]!) {
+          delete_order_specifications(where: { order_id: { _in: $orderIds } }) { affected_rows }
+        }`,
+        { orderIds }
+      );
+      await safeDelete(
+        `mutation DelOrdItems($orderIds: [uuid!]!) {
+          delete_order_items(where: { order_id: { _in: $orderIds } }) { affected_rows }
+        }`,
+        { orderIds }
+      );
+      await safeDelete(
+        `mutation DelOrdPmts($orderIds: [uuid!]!) {
+          delete_payments(where: { order_id: { _in: $orderIds } }) { affected_rows }
+        }`,
+        { orderIds }
+      );
+      await safeDelete(
+        `mutation DelOrdRevs($orderIds: [uuid!]!) {
+          delete_reviews(where: { order_id: { _in: $orderIds } }) { affected_rows }
+        }`,
+        { orderIds }
+      );
+      await safeDelete(
+        `mutation DelOrders($orderIds: [uuid!]!) {
+          delete_orders(where: { id: { _in: $orderIds } }) { affected_rows }
+        }`,
+        { orderIds }
+      );
     }
 
-    // 5. Delete the shop record itself (hours/services/pricing/reviews/staff cascade automatically)
+    // 4. Clean up shop child tables
+    await safeDelete(
+      `mutation DelShopHours($shopId: uuid!) {
+        delete_shop_operating_hours(where: { shop_id: { _eq: $shopId } }) { affected_rows }
+      }`,
+      { shopId }
+    );
+    await safeDelete(
+      `mutation DelShopPricing($shopId: uuid!) {
+        delete_shop_pricing(where: { shop_id: { _eq: $shopId } }) { affected_rows }
+      }`,
+      { shopId }
+    );
+    await safeDelete(
+      `mutation DelShopServices($shopId: uuid!) {
+        delete_shop_services(where: { shop_id: { _eq: $shopId } }) { affected_rows }
+      }`,
+      { shopId }
+    );
+    await safeDelete(
+      `mutation DelShopStaff($shopId: uuid!) {
+        delete_shop_staff(where: { shop_id: { _eq: $shopId } }) { affected_rows }
+      }`,
+      { shopId }
+    );
+    await safeDelete(
+      `mutation DelShopReviews($shopId: uuid!) {
+        delete_reviews(where: { shop_id: { _eq: $shopId } }) { affected_rows }
+      }`,
+      { shopId }
+    );
+    await safeDelete(
+      `mutation DelShopOfferings($shopId: uuid!) {
+        delete_shop_service_offerings(where: { shop_id: { _eq: $shopId } }) { affected_rows }
+      }`,
+      { shopId }
+    );
+
+    // 5. Clean up unreferenced documents metadata (non-fatal)
+    if (docIds.length > 0) {
+      await safeDelete(
+        `mutation DeleteShopDocs($docIds: [uuid!]!) {
+          delete_documents(where: { id: { _in: $docIds } }) { affected_rows }
+        }`,
+        { docIds }
+      );
+    }
+
+    // 6. Delete the shop record itself
     const delShopRes = await nhost.graphql.request<{
       delete_shops_by_pk: { id: string } | null;
     }>({
@@ -1206,7 +1281,7 @@ export async function deleteShopAndData(
         return {
           ok: false,
           error:
-            'Database FK constraint orders_shop_id_fkey blocked deletion. Run the updated nhost/schema.sql cascade migration or enable delete permission on orders.',
+            'Database constraint orders_shop_id_fkey is still set to RESTRICT in PostgreSQL. Run the 03_fix_shop_delete_cascade.sql migration in your Nhost SQL editor to enable CASCADE.',
         };
       }
       if (/delete_shops|permission|not found/i.test(errMsg)) {
@@ -1589,4 +1664,48 @@ export async function deleteShopServiceOffering(offeringId: string): Promise<boo
     return false;
   }
 }
+
+/**
+ * Executes automatic data retention cleanup for a shop based on configured rules.
+ */
+export async function runConfiguredDataRetentionCleanup(
+  shopId?: string
+): Promise<{ purgedOrdersCount: number }> {
+  try {
+    let pickupTtlMs = READY_FOR_COLLECTION_TTL_MS; // default 8 hours
+
+    try {
+      const rulesRes = await nhost.graphql.request<{
+        data_retention_rules: { category: string; retention_hours: number; is_active: boolean }[];
+      }>({
+        query: `
+          query GetRetentionRules {
+            data_retention_rules(where: { is_active: { _eq: true } }) {
+              category
+              retention_hours
+              is_active
+            }
+          }
+        `,
+      });
+
+      const rules = rulesRes.body?.data?.data_retention_rules || [];
+      for (const r of rules) {
+        if (r.category === 'ready_pickup_files') {
+          pickupTtlMs = r.retention_hours * 3600000;
+        }
+      }
+    } catch {
+      // Use defaults if table pending
+    }
+
+    if (!shopId) return { purgedOrdersCount: 0 };
+    const count = await cleanupExpiredShopOrders(shopId, pickupTtlMs);
+    return { purgedOrdersCount: count };
+  } catch (err) {
+    console.warn('Configured data retention cleanup skipped for shop:', err);
+    return { purgedOrdersCount: 0 };
+  }
+}
+
 
