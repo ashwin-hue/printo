@@ -498,6 +498,16 @@ export function App() {
   const [jobError, setJobError] = useState<string | null>(null);
   const [jobSuccess, setJobSuccess] = useState<string | null>(null);
 
+  // Service-specific dynamic custom options
+  const [serviceSearchQuery, setServiceSearchQuery] = useState('');
+  const [coverColor, setCoverColor] = useState('Royal Blue');
+  const [coverAppearance, setCoverAppearance] = useState('Transparent PVC + Card Back');
+  const [customerInstructions, setCustomerInstructions] = useState('');
+  const [paperGsm, setPaperGsm] = useState('Standard 75 GSM');
+  const [finishingAddon, setFinishingAddon] = useState('None');
+  const [posterSize, setPosterSize] = useState('A3 (12 x 18 in)');
+  const [posterMaterial, setPosterMaterial] = useState('220 GSM Glossy Paper');
+
   useEffect(() => {
     if (typeof window !== 'undefined') {
       const url = new URL(window.location.href);
@@ -1240,9 +1250,23 @@ export function App() {
     return getShopAvailableServices(selectedShop);
   }, [selectedShop]);
 
+  const filteredShopServices = useMemo(() => {
+    const q = serviceSearchQuery.trim().toLowerCase();
+    if (!q) return availableShopServices;
+    return availableShopServices.filter(
+      (svc) =>
+        svc.name.toLowerCase().includes(q) ||
+        svc.description.toLowerCase().includes(q) ||
+        (svc.badge && svc.badge.toLowerCase().includes(q)) ||
+        svc.category.toLowerCase().includes(q)
+    );
+  }, [availableShopServices, serviceSearchQuery]);
+
   const openPrintFlow = (shop: Shop) => {
     setSelectedShop(shop);
     setSelectedShopService(null);
+    setServiceSearchQuery('');
+    setCustomerInstructions('');
     setMapFocusTrigger((n) => n + 1);
     setJobStep('choose');
     setJobError(null);
@@ -1254,18 +1278,33 @@ export function App() {
     setJobError(null);
     setFiles([]);
     setActiveDocIdx(0);
+    setCustomerInstructions('');
 
-    if (svc.category === 'binding') {
+    const nameLower = svc.name.toLowerCase();
+    const cat = svc.category.toLowerCase();
+
+    if (
+      cat === 'binding' ||
+      nameLower.includes('bind') ||
+      nameLower.includes('thesis') ||
+      nameLower.includes('hardbound')
+    ) {
       selectPrintCategory('documents');
-      const isHard = svc.name.toLowerCase().includes('hard') || svc.name.toLowerCase().includes('thesis');
-      setBindingType(isHard ? 'Soft Binding' : 'Spiral Binding');
-    } else if (svc.category === 'passport') {
+      const isHard = nameLower.includes('hard') || nameLower.includes('thesis');
+      const isSoft = nameLower.includes('soft');
+      setBindingType(isHard ? 'Hardbound Thesis' : isSoft ? 'Soft Binding' : 'Spiral Binding');
+      setCoverColor(isHard ? 'Maroon' : 'Royal Blue');
+      setCoverAppearance(isHard ? 'Rexine Leatherette' : 'Transparent PVC + Colored Back');
+      setSides('Double');
+    } else if (cat === 'passport' || nameLower.includes('passport')) {
       selectPrintCategory('passport');
-    } else if (svc.category === 'photos') {
+    } else if (cat === 'photos' || nameLower.includes('photo') || nameLower.includes('polaroid')) {
       selectPrintCategory('photos');
     } else {
       selectPrintCategory('documents');
       setBindingType('None');
+      setPaperGsm('Standard 75 GSM');
+      setFinishingAddon('None');
     }
     setJobStep('configure');
   };
@@ -1409,14 +1448,26 @@ export function App() {
       return matched.price * copies * photoUnits;
     }
 
+    const svcName = (selectedShopService?.name || '').toLowerCase();
+    const svcCat = (selectedShopService?.category || '').toLowerCase();
+    const isBinding = svcCat === 'binding' || svcName.includes('bind') || svcName.includes('thesis');
+    const isPoster = svcCat === 'banner' || svcName.includes('poster') || svcName.includes('banner');
+
+    if (isPoster) {
+      const posterBase = posterSize.includes('A1') ? 140 : posterSize.includes('A2') ? 70 : posterSize.includes('ft') ? 150 : 35;
+      return posterBase * copies;
+    }
+
     const basePerPage = getDocPerPageRate(colorMode, sides);
-    const bindingFee =
-      bindingType === 'Spiral Binding'
-        ? 25
-        : bindingType === 'Soft Binding'
-        ? 35
-        : 0;
-    return pageCount * copies * basePerPage + bindingFee * copies;
+
+    if (isBinding) {
+      const bindingFee = svcName.includes('hard') ? 150 : svcName.includes('soft') ? 35 : 25;
+      return (pageCount * basePerPage + bindingFee) * copies;
+    }
+
+    const stapleFee = finishingAddon === 'Corner Staple' ? 2 : 0;
+    const gsmFee = paperGsm.includes('100') ? 1 : 0;
+    return (pageCount * (basePerPage + gsmFee) + stapleFee) * copies;
   };
 
   const handlePrintJobSubmit = async (e: React.FormEvent) => {
@@ -1443,7 +1494,55 @@ export function App() {
       if (selectedShopService) {
         summaryParts.push(`Service: ${selectedShopService.name}`);
       }
-      if (printCategory === 'documents') {
+
+      const svcName = (selectedShopService?.name || '').toLowerCase();
+      const svcCat = (selectedShopService?.category || '').toLowerCase();
+      const isBinding = svcCat === 'binding' || svcName.includes('bind') || svcName.includes('thesis');
+      const isPoster = svcCat === 'banner' || svcName.includes('poster') || svcName.includes('banner');
+
+      if (isBinding) {
+        summaryParts.push(`Category: Book Binding`);
+        summaryParts.push(`Binding Style: ${selectedShopService?.name || bindingType}`);
+        summaryParts.push(`Cover Color: ${coverColor}`);
+        summaryParts.push(`Cover Style: ${coverAppearance}`);
+        summaryParts.push(`Inner Pages: ${colorMode === 'Color' ? 'Full Color' : 'B&W Laser'}`);
+        summaryParts.push(`Sides: ${sides === 'Double' ? 'Front & Back' : 'Single Side'}`);
+        if (customerInstructions.trim()) {
+          summaryParts.push(`Cover Title / Instructions: ${customerInstructions.trim()}`);
+        }
+      } else if (isPoster) {
+        summaryParts.push(`Category: Poster Printing`);
+        summaryParts.push(`Size: ${posterSize}`);
+        summaryParts.push(`Material: ${posterMaterial}`);
+        summaryParts.push(`Finishing: ${finishingAddon}`);
+        if (customerInstructions.trim()) {
+          summaryParts.push(`Instructions: ${customerInstructions.trim()}`);
+        }
+      } else if (printCategory === 'passport') {
+        const sizeMeta =
+          PASSPORT_SIZES.find((s) => s.value === paperSize) || PASSPORT_SIZES[0];
+        summaryParts.push(`Type: Passport Photos`);
+        summaryParts.push(`Quantity: ${passportSetCount} photos`);
+        summaryParts.push(`Size: ${sizeMeta.label} (${sizeMeta.dims})`);
+        summaryParts.push(`Stock: ${photoFinish}`);
+        summaryParts.push(`Bg/Crop: ${passportBg}`);
+        if (photoRotation !== 0) summaryParts.push(`Rotate: ${photoRotation}deg`);
+        if (customerInstructions.trim()) {
+          summaryParts.push(`Instructions: ${customerInstructions.trim()}`);
+        }
+      } else if (printCategory === 'photos') {
+        const sizeMeta =
+          PHOTO_PRINT_SIZES.find((s) => s.value === paperSize) || PHOTO_PRINT_SIZES[1];
+        summaryParts.push(`Type: Photos`);
+        summaryParts.push(`Size: ${sizeMeta.label} (${sizeMeta.dims})`);
+        summaryParts.push(`Stock: ${photoFinish}`);
+        summaryParts.push(`Framing: ${photoFitMode === 'cover' ? 'Fill Crop' : 'Fit Full'}`);
+        if (photoRotation !== 0) summaryParts.push(`Rotate: ${photoRotation}deg`);
+        if (photoTone !== 'original') summaryParts.push(`Tone: ${photoTone}`);
+        if (customerInstructions.trim()) {
+          summaryParts.push(`Instructions: ${customerInstructions.trim()}`);
+        }
+      } else {
         const customerDisplay =
           sessionUser.displayName || name || sessionUser.email || 'Prinrox Customer';
         const surpriseActivity = pickNextSurpriseActivity(sessionUser.id);
@@ -1458,27 +1557,14 @@ export function App() {
         effectivePages = prep.totalPages;
 
         summaryParts.push(`Type: Documents`);
+        summaryParts.push(`Color: ${colorMode === 'Color' ? 'Full Color' : 'B&W'}`);
         summaryParts.push(`Sides: ${sides === 'Double' ? 'Front & Back' : 'Single Side'}`);
         summaryParts.push(`Orientation: ${orientation}`);
-        summaryParts.push(`Binding: ${bindingType}`);
-      } else if (printCategory === 'passport') {
-        const sizeMeta =
-          PASSPORT_SIZES.find((s) => s.value === paperSize) || PASSPORT_SIZES[0];
-        summaryParts.push(`Type: Passport Photos`);
-        summaryParts.push(`Quantity: ${passportSetCount} photos`);
-        summaryParts.push(`Size: ${sizeMeta.label} (${sizeMeta.dims})`);
-        summaryParts.push(`Stock: ${photoFinish}`);
-        summaryParts.push(`Bg/Crop: ${passportBg}`);
-        if (photoRotation !== 0) summaryParts.push(`Rotate: ${photoRotation}deg`);
-      } else {
-        const sizeMeta =
-          PHOTO_PRINT_SIZES.find((s) => s.value === paperSize) || PHOTO_PRINT_SIZES[1];
-        summaryParts.push(`Type: Photos`);
-        summaryParts.push(`Size: ${sizeMeta.label} (${sizeMeta.dims})`);
-        summaryParts.push(`Stock: ${photoFinish}`);
-        summaryParts.push(`Framing: ${photoFitMode === 'cover' ? 'Fill Crop' : 'Fit Full'}`);
-        if (photoRotation !== 0) summaryParts.push(`Rotate: ${photoRotation}deg`);
-        if (photoTone !== 'original') summaryParts.push(`Tone: ${photoTone}`);
+        summaryParts.push(`Paper: ${paperGsm}`);
+        if (finishingAddon !== 'None') summaryParts.push(`Finishing: ${finishingAddon}`);
+        if (customerInstructions.trim()) {
+          summaryParts.push(`Instructions: ${customerInstructions.trim()}`);
+        }
       }
 
       const compiledNotes = `[${summaryParts.join(' · ')}]`;
@@ -2869,11 +2955,53 @@ export function App() {
                     </div>
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full bg-black text-[#FDE09B] text-[11px] font-mono font-bold shrink-0">
-                    {availableShopServices.length} {availableShopServices.length === 1 ? 'service' : 'services'}
+                    {filteredShopServices.length} of {availableShopServices.length} {availableShopServices.length === 1 ? 'service' : 'services'}
                   </span>
                 </div>
 
-                {availableShopServices.map((svc) => (
+                {/* Service Search Bar */}
+                <div className="relative">
+                  <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" aria-hidden="true" />
+                  <input
+                    type="text"
+                    value={serviceSearchQuery}
+                    onChange={(e) => setServiceSearchQuery(e.target.value)}
+                    placeholder={`Search services at ${selectedShop.shop_name}... (e.g. xerox, binding, poster)`}
+                    className="w-full h-10 pl-9.5 pr-8 rounded-full bg-white border border-black/20 focus:border-[#D93200] focus:ring-1 focus:ring-[#D93200] text-xs font-sans text-[#0F1115] placeholder:text-neutral-500 shadow-2xs transition-all"
+                  />
+                  {serviceSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setServiceSearchQuery('')}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-neutral-400 hover:text-black p-0.5"
+                      aria-label="Clear service search"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                {filteredShopServices.length === 0 ? (
+                  <div className="py-10 text-center space-y-2 bg-white rounded-2xl border border-black/10 p-6">
+                    <div className="w-10 h-10 rounded-full bg-[#FDE09B] text-black flex items-center justify-center mx-auto mb-2">
+                      <Search className="w-5 h-5 text-[#D93200]" />
+                    </div>
+                    <p className="font-serif font-bold text-base text-[#0F1115]">
+                      No services match "{serviceSearchQuery}"
+                    </p>
+                    <p className="text-xs text-neutral-600">
+                      Try searching for "binding", "laser", or "xerox".
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setServiceSearchQuery('')}
+                      className="mt-2 px-3.5 py-1 text-xs font-semibold rounded-full bg-black text-white hover:bg-[#D93200] transition-colors cursor-pointer"
+                    >
+                      Clear Search
+                    </button>
+                  </div>
+                ) : (
+                  filteredShopServices.map((svc) => (
                   <div
                     key={svc.id}
                     onClick={() => handleSelectShopService(svc)}
@@ -2930,7 +3058,7 @@ export function App() {
                       </div>
                     </div>
                   </div>
-                ))}
+                )))}
               </div>
             ) : (
               /* STEP 2: UPLOAD FILES / PHOTOS + CATEGORY SPECS + DESCRIPTIONS */
@@ -3141,190 +3269,571 @@ export function App() {
                         </div>
                       </div>
 
-                      {/* Document Options Container: Color, Orientation, Front&Back/Single, Spiral/Soft Binding */}
-                      <div className="rounded-[20px] bg-white border border-black/15 p-4 space-y-4">
-                        {/* Choose Print Color */}
-                        <div className="space-y-2">
-                          <div className="text-xs font-sans font-bold text-[#0F1115]">
-                            Choose print color
-                          </div>
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setColorMode('Color')}
-                              className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
-                                colorMode === 'Color'
-                                  ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
-                                  : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
-                              }`}
-                            >
-                              <svg className="w-6 h-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                                <circle cx="12" cy="8.5" r="4.5" fill="#FACC15" fillOpacity="0.85" />
-                                <circle cx="9.2" cy="14" r="4.5" fill="#EC4899" fillOpacity="0.85" />
-                                <circle cx="14.8" cy="14" r="4.5" fill="#06B6D4" fillOpacity="0.85" />
-                              </svg>
-                              <div className="min-w-0">
-                                <div className="text-xs font-sans font-bold text-[#0F1115]">
-                                  Coloured
-                                </div>
-                                <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
-                                  ₹{getDocPerPageRate('Color', sides)}/page
-                                </div>
-                              </div>
-                            </button>
+                      {/* DYNAMIC SERVICE CONFIGURATION CONTAINER */}
+                      {(() => {
+                        const svcName = (selectedShopService?.name || '').toLowerCase();
+                        const svcCat = (selectedShopService?.category || '').toLowerCase();
+                        const isBinding =
+                          svcCat === 'binding' ||
+                          svcName.includes('bind') ||
+                          svcName.includes('thesis') ||
+                          svcName.includes('hardbound');
+                        const isPoster =
+                          svcCat === 'banner' ||
+                          svcName.includes('poster') ||
+                          svcName.includes('banner') ||
+                          svcName.includes('standee');
 
-                            <button
-                              type="button"
-                              onClick={() => setColorMode('B&W')}
-                              className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
-                                colorMode === 'B&W'
-                                  ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
-                                  : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
-                              }`}
-                            >
-                              <svg className="w-6 h-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
-                                <circle cx="12" cy="8.5" r="4.5" fill="#9CA3AF" fillOpacity="0.85" />
-                                <circle cx="9.2" cy="14" r="4.5" fill="#374151" fillOpacity="0.85" />
-                                <circle cx="14.8" cy="14" r="4.5" fill="#111827" fillOpacity="0.85" />
-                              </svg>
-                              <div className="min-w-0">
-                                <div className="text-xs font-sans font-bold text-[#0F1115]">
-                                  B &amp; W
-                                </div>
-                                <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
-                                  ₹{getDocPerPageRate('B&W', sides)}/page
-                                </div>
-                              </div>
-                            </button>
-                          </div>
-                        </div>
+                        if (isBinding) {
+                          const BINDING_COLORS = [
+                            { name: 'Royal Blue', hex: '#1E40AF' },
+                            { name: 'Maroon', hex: '#881337' },
+                            { name: 'Jet Black', hex: '#0F172A' },
+                            { name: 'Forest Green', hex: '#065F46' },
+                            { name: 'Amber Gold', hex: '#B45309' },
+                            { name: 'Clear / Frost', hex: '#94A3B8' },
+                          ];
 
-                        {/* Choose Print Orientation */}
-                        <div className="space-y-2">
-                          <div className="text-xs font-sans font-bold text-[#0F1115]">
-                            Choose print orientation
-                          </div>
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setOrientation('Portrait')}
-                              className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
-                                orientation === 'Portrait'
-                                  ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
-                                  : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
-                              }`}
-                            >
-                              <div className="w-5 h-7 rounded bg-black text-[#FDE09B] flex items-center justify-center shrink-0">
-                                <FileText className="w-3 h-3" aria-hidden="true" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-xs font-sans font-bold text-[#0F1115]">
-                                  Portrait
-                                </div>
-                                <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
-                                  8.3 x 11.7 in
-                                </div>
-                              </div>
-                            </button>
+                          const COVER_MATERIALS = [
+                            {
+                              id: 'Transparent PVC + Colored Back',
+                              label: 'Transparent PVC Front',
+                              desc: 'First page visible through clear sheet + colored card back',
+                            },
+                            {
+                              id: 'Matte Frosted + Colored Back',
+                              label: 'Matte Frosted Front',
+                              desc: 'Non-glare frosted PVC sheet with colored card back',
+                            },
+                            {
+                              id: 'Full Heavy Cardstock Cover',
+                              label: 'Full Cardstock Cover',
+                              desc: 'Heavy 250 GSM protective card on front & back',
+                            },
+                            {
+                              id: 'Rexine Leatherette Hardcover',
+                              label: 'Rexine Hardcover',
+                              desc: 'Gold/silver embossed stiff hardcover for university dissertation',
+                            },
+                          ];
 
-                            <button
-                              type="button"
-                              onClick={() => setOrientation('Landscape')}
-                              className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
-                                orientation === 'Landscape'
-                                  ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
-                                  : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
-                              }`}
-                            >
-                              <div className="w-7 h-5 rounded bg-black text-[#FDE09B] flex items-center justify-center shrink-0">
-                                <FileText className="w-3 h-3 rotate-90" aria-hidden="true" />
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-xs font-sans font-bold text-[#0F1115]">
-                                  Landscape
-                                </div>
-                                <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
-                                  11.7 x 8.3 in
-                                </div>
-                              </div>
-                            </button>
-                          </div>
-                        </div>
+                          const bindingFeeBadge = svcName.includes('hard')
+                            ? 'Starting ₹150/book'
+                            : svcName.includes('soft')
+                            ? '+₹35/book'
+                            : '+₹25/book';
 
-                        {/* Choose Print Sides (Single Side / Front & Back) */}
-                        <div className="space-y-2">
-                          <div className="text-xs font-sans font-bold text-[#0F1115]">
-                            Print sides
-                          </div>
-                          <div className="grid grid-cols-2 gap-2.5">
-                            <button
-                              type="button"
-                              onClick={() => setSides('Single')}
-                              className={`py-2.5 px-3 rounded-[14px] border text-left transition-all cursor-pointer ${
-                                sides === 'Single'
-                                  ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
-                                  : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
-                              }`}
-                            >
+                          return (
+                            <div className="rounded-[20px] bg-white border border-black/15 p-4 space-y-4 animate-panel-in">
+                              {/* Selected Binding Mode Summary Badge */}
+                              <div className="p-3 rounded-2xl bg-[#FDE09B]/40 border border-black/15 flex items-center justify-between gap-3">
+                                <div className="flex items-center gap-2.5 min-w-0">
+                                  <div className="w-8 h-8 rounded-xl bg-black text-[#FDE09B] flex items-center justify-center shrink-0">
+                                    <BookOpen className="w-4 h-4 text-[#FF5A1F]" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-sans font-bold text-[#0F1115] truncate">
+                                      {selectedShopService?.name || 'Selected Book Binding'}
+                                    </div>
+                                    <div className="text-[11px] font-sans text-neutral-600">
+                                      {bindingFeeBadge} · Professional finish
+                                    </div>
+                                  </div>
+                                </div>
+                                <span className="px-2.5 py-0.5 rounded-full bg-emerald-700 text-white text-[10px] font-sans font-bold uppercase tracking-wider shrink-0 flex items-center gap-1">
+                                  <Check className="w-3 h-3" />
+                                  <span>Selected</span>
+                                </span>
+                              </div>
+
+                              {/* 1. Color Appearance Palette */}
+                              <div className="space-y-2">
+                                <div className="flex items-center justify-between">
+                                  <label className="text-xs font-sans font-bold text-[#0F1115]">
+                                    Cover Appearance &amp; Color
+                                  </label>
+                                  <span className="text-[11px] font-sans font-semibold text-[#D93200]">
+                                    {coverColor}
+                                  </span>
+                                </div>
+                                <div className="grid grid-cols-3 sm:grid-cols-6 gap-2">
+                                  {BINDING_COLORS.map((col) => {
+                                    const isSelected = coverColor === col.name;
+                                    return (
+                                      <button
+                                        key={col.name}
+                                        type="button"
+                                        onClick={() => setCoverColor(col.name)}
+                                        className={`p-2 rounded-[14px] border flex flex-col items-center gap-1.5 text-center transition-all cursor-pointer ${
+                                          isSelected
+                                            ? 'border-2 border-[#D93200] bg-[#FDE09B]/45 shadow-xs'
+                                            : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                        }`}
+                                      >
+                                        <div
+                                          className="w-6 h-6 rounded-full border border-black/20 flex items-center justify-center shrink-0 shadow-xs"
+                                          style={{ backgroundColor: col.hex }}
+                                        >
+                                          {isSelected && (
+                                            <Check className="w-3.5 h-3.5 text-white drop-shadow-sm" />
+                                          )}
+                                        </div>
+                                        <span className="text-[10.5px] font-sans font-semibold text-[#0F1115] truncate w-full">
+                                          {col.name}
+                                        </span>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* 2. Cover Sheet Material / Style */}
+                              <div className="space-y-2">
+                                <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                  Cover sheet style
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                  {COVER_MATERIALS.map((mat) => {
+                                    const isSelected = coverAppearance === mat.id;
+                                    return (
+                                      <button
+                                        key={mat.id}
+                                        type="button"
+                                        onClick={() => setCoverAppearance(mat.id)}
+                                        className={`p-3 rounded-[14px] border text-left transition-all cursor-pointer ${
+                                          isSelected
+                                            ? 'border-2 border-[#D93200] bg-[#FDE09B]/45 shadow-xs'
+                                            : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                        }`}
+                                      >
+                                        <div className="flex items-center justify-between gap-1">
+                                          <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                            {mat.label}
+                                          </div>
+                                          {isSelected && (
+                                            <Check className="w-3.5 h-3.5 text-[#D93200] shrink-0" />
+                                          )}
+                                        </div>
+                                        <div className="text-[10.5px] font-sans text-neutral-600 mt-0.5 line-clamp-2">
+                                          {mat.desc}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* 3. Inner Pages Print Mode */}
+                              <div className="space-y-2">
+                                <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                  Inner pages print color
+                                </div>
+                                <div className="grid grid-cols-2 gap-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setColorMode('B&W')}
+                                    className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                                      colorMode === 'B&W'
+                                        ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                        : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                    }`}
+                                  >
+                                    <div className="w-7 h-7 rounded-lg bg-neutral-900 text-white flex items-center justify-center shrink-0 text-xs font-mono font-bold">
+                                      B&amp;W
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                        Black &amp; White Laser
+                                      </div>
+                                      <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
+                                        ₹{getDocPerPageRate('B&W', sides)}/page
+                                      </div>
+                                    </div>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setColorMode('Color')}
+                                    className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                                      colorMode === 'Color'
+                                        ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                        : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                    }`}
+                                  >
+                                    <div className="w-7 h-7 rounded-lg bg-gradient-to-tr from-amber-400 via-rose-500 to-indigo-500 text-white flex items-center justify-center shrink-0 text-xs font-mono font-bold">
+                                      RGB
+                                    </div>
+                                    <div className="min-w-0">
+                                      <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                        Full Color Pages
+                                      </div>
+                                      <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
+                                        ₹{getDocPerPageRate('Color', sides)}/page
+                                      </div>
+                                    </div>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* 4. Print Sides */}
+                              <div className="space-y-2">
+                                <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                  Pages print sides
+                                </div>
+                                <div className="grid grid-cols-2 gap-2.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSides('Double')}
+                                    className={`py-2.5 px-3 rounded-[14px] border text-left transition-all cursor-pointer ${
+                                      sides === 'Double'
+                                        ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                        : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                    }`}
+                                  >
+                                    <div className="text-xs font-sans font-bold text-[#0F1115] flex items-center justify-between">
+                                      <span>Front &amp; Back</span>
+                                      <span className="text-[10px] font-mono font-bold text-[#D93200]">Recommended</span>
+                                    </div>
+                                    <div className="text-[11px] font-sans text-neutral-600 mt-0.5">
+                                      Standard format for project reports &amp; books
+                                    </div>
+                                  </button>
+
+                                  <button
+                                    type="button"
+                                    onClick={() => setSides('Single')}
+                                    className={`py-2.5 px-3 rounded-[14px] border text-left transition-all cursor-pointer ${
+                                      sides === 'Single'
+                                        ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                        : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                    }`}
+                                  >
+                                    <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                      Single Sided
+                                    </div>
+                                    <div className="text-[11px] font-sans text-neutral-600 mt-0.5">
+                                      Printed only on right-hand face of sheet
+                                    </div>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* 5. Short Description / Instructions (Optional) */}
+                              <div className="space-y-1.5 pt-1 border-t border-black/10">
+                                <label className="text-xs font-sans font-bold text-[#0F1115] flex items-center justify-between">
+                                  <span>Cover Title / Short Description</span>
+                                  <span className="text-[10px] font-normal text-neutral-500 font-mono">(Optional)</span>
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={customerInstructions}
+                                  onChange={(e) => setCustomerInstructions(e.target.value)}
+                                  placeholder='e.g. Project title: "IoT Smart Irrigation Thesis", student reg no. on spine, or any notes'
+                                  className="w-full p-2.5 rounded-[14px] bg-[#FAF9F6] border border-black/15 focus:border-[#D93200] focus:ring-1 focus:ring-[#D93200] text-xs font-sans text-[#0F1115] placeholder:text-neutral-400 resize-none transition-all"
+                                />
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        if (isPoster) {
+                          const POSTER_SIZES = [
+                            { id: 'A3 (12 x 18 in)', label: 'A3 Poster', dims: '12 x 18 in · Standard' },
+                            { id: 'A2 (16.5 x 23.4 in)', label: 'A2 Exhibition', dims: '16.5 x 23.4 in · Large' },
+                            { id: 'A1 (23.4 x 33.1 in)', label: 'A1 Presentation', dims: '23.4 x 33.1 in · Extra Large' },
+                            { id: '3 x 2 ft Vinyl Banner', label: '3 x 2 ft Banner', dims: 'Heavy flex with metal eyelets' },
+                          ];
+
+                          const POSTER_MATERIALS = [
+                            { id: '220 GSM Glossy Paper', label: '220 GSM High-Gloss', desc: 'Vibrant photo quality with deep rich contrast' },
+                            { id: 'Matte Synthetic Paper', label: 'Matte Non-Glare', desc: 'No reflection, ideal for bright seminar halls' },
+                            { id: 'Weatherproof Flex Vinyl', label: 'Flex Vinyl Banner', desc: 'Tearproof, waterproof for outdoor symposiums' },
+                          ];
+
+                          return (
+                            <div className="rounded-[20px] bg-white border border-black/15 p-4 space-y-4 animate-panel-in">
+                              {/* 1. Poster Dimensions */}
+                              <div className="space-y-2">
+                                <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                  Poster / Banner size
+                                </div>
+                                <div className="grid grid-cols-2 gap-2">
+                                  {POSTER_SIZES.map((sz) => {
+                                    const isSelected = posterSize === sz.id;
+                                    return (
+                                      <button
+                                        key={sz.id}
+                                        type="button"
+                                        onClick={() => setPosterSize(sz.id)}
+                                        className={`p-3 rounded-[14px] border text-left transition-all cursor-pointer ${
+                                          isSelected
+                                            ? 'border-2 border-[#D93200] bg-[#FDE09B]/45 shadow-xs'
+                                            : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                        }`}
+                                      >
+                                        <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                          {sz.label}
+                                        </div>
+                                        <div className="text-[10.5px] font-sans text-neutral-600 mt-0.5">
+                                          {sz.dims}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* 2. Paper Stock */}
+                              <div className="space-y-2">
+                                <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                  Print stock &amp; material
+                                </div>
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                  {POSTER_MATERIALS.map((mat) => {
+                                    const isSelected = posterMaterial === mat.id;
+                                    return (
+                                      <button
+                                        key={mat.id}
+                                        type="button"
+                                        onClick={() => setPosterMaterial(mat.id)}
+                                        className={`p-2.5 rounded-[14px] border text-left transition-all cursor-pointer ${
+                                          isSelected
+                                            ? 'border-2 border-[#D93200] bg-[#FDE09B]/45 shadow-xs'
+                                            : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                        }`}
+                                      >
+                                        <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                          {mat.label}
+                                        </div>
+                                        <div className="text-[10px] font-sans text-neutral-600 mt-0.5">
+                                          {mat.desc}
+                                        </div>
+                                      </button>
+                                    );
+                                  })}
+                                </div>
+                              </div>
+
+                              {/* 3. Short Description */}
+                              <div className="space-y-1.5 pt-1 border-t border-black/10">
+                                <label className="text-xs font-sans font-bold text-[#0F1115] flex items-center justify-between">
+                                  <span>Short Description / Instructions</span>
+                                  <span className="text-[10px] font-normal text-neutral-500 font-mono">(Optional)</span>
+                                </label>
+                                <textarea
+                                  rows={2}
+                                  value={customerInstructions}
+                                  onChange={(e) => setCustomerInstructions(e.target.value)}
+                                  placeholder="e.g. Leave 1-inch white margin around border, or custom dimensions"
+                                  className="w-full p-2.5 rounded-[14px] bg-[#FAF9F6] border border-black/15 focus:border-[#D93200] focus:ring-1 focus:ring-[#D93200] text-xs font-sans text-[#0F1115] placeholder:text-neutral-400 resize-none transition-all"
+                                />
+                              </div>
+                            </div>
+                          );
+                        }
+
+                        // Default: Standard Photocopy / Xerox / Laser Document Printing
+                        return (
+                          <div className="rounded-[20px] bg-white border border-black/15 p-4 space-y-4 animate-panel-in">
+                            {/* Choose Print Color */}
+                            <div className="space-y-2">
                               <div className="text-xs font-sans font-bold text-[#0F1115]">
-                                Single side
+                                Choose print color
                               </div>
-                              <div className="text-[11px] font-sans text-neutral-600">
-                                One-sided sheet
-                              </div>
-                            </button>
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setColorMode('Color')}
+                                  className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                                    colorMode === 'Color'
+                                      ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                      : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                  }`}
+                                >
+                                  <svg className="w-6 h-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle cx="12" cy="8.5" r="4.5" fill="#FACC15" fillOpacity="0.85" />
+                                    <circle cx="9.2" cy="14" r="4.5" fill="#EC4899" fillOpacity="0.85" />
+                                    <circle cx="14.8" cy="14" r="4.5" fill="#06B6D4" fillOpacity="0.85" />
+                                  </svg>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                      Coloured
+                                    </div>
+                                    <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
+                                      ₹{getDocPerPageRate('Color', sides)}/page
+                                    </div>
+                                  </div>
+                                </button>
 
-                            <button
-                              type="button"
-                              onClick={() => setSides('Double')}
-                              className={`py-2.5 px-3 rounded-[14px] border text-left transition-all cursor-pointer ${
-                                sides === 'Double'
-                                  ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
-                                  : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
-                              }`}
-                            >
+                                <button
+                                  type="button"
+                                  onClick={() => setColorMode('B&W')}
+                                  className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                                    colorMode === 'B&W'
+                                      ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                      : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                  }`}
+                                >
+                                  <svg className="w-6 h-6 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                                    <circle cx="12" cy="8.5" r="4.5" fill="#9CA3AF" fillOpacity="0.85" />
+                                    <circle cx="9.2" cy="14" r="4.5" fill="#374151" fillOpacity="0.85" />
+                                    <circle cx="14.8" cy="14" r="4.5" fill="#111827" fillOpacity="0.85" />
+                                  </svg>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                      B &amp; W
+                                    </div>
+                                    <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
+                                      ₹{getDocPerPageRate('B&W', sides)}/page
+                                    </div>
+                                  </div>
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Choose Print Orientation */}
+                            <div className="space-y-2">
                               <div className="text-xs font-sans font-bold text-[#0F1115]">
-                                Front &amp; back
+                                Choose print orientation
                               </div>
-                              <div className="text-[11px] font-sans text-neutral-600">
-                                Both sides printed
-                              </div>
-                            </button>
-                          </div>
-                        </div>
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setOrientation('Portrait')}
+                                  className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                                    orientation === 'Portrait'
+                                      ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                      : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                  }`}
+                                >
+                                  <div className="w-5 h-7 rounded bg-black text-[#FDE09B] flex items-center justify-center shrink-0">
+                                    <FileText className="w-3 h-3" aria-hidden="true" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                      Portrait
+                                    </div>
+                                    <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
+                                      8.3 x 11.7 in
+                                    </div>
+                                  </div>
+                                </button>
 
-                        {/* Binding Type (None / Spiral Binding / Soft Binding) */}
-                        <div className="space-y-2">
-                          <div className="text-xs font-sans font-bold text-[#0F1115]">
-                            Binding option
+                                <button
+                                  type="button"
+                                  onClick={() => setOrientation('Landscape')}
+                                  className={`p-3 rounded-[14px] border flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+                                    orientation === 'Landscape'
+                                      ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                      : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                  }`}
+                                >
+                                  <div className="w-7 h-5 rounded bg-black text-[#FDE09B] flex items-center justify-center shrink-0">
+                                    <FileText className="w-3 h-3 rotate-90" aria-hidden="true" />
+                                  </div>
+                                  <div className="min-w-0">
+                                    <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                      Landscape
+                                    </div>
+                                    <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
+                                      11.7 x 8.3 in
+                                    </div>
+                                  </div>
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Choose Print Sides */}
+                            <div className="space-y-2">
+                              <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                Print sides
+                              </div>
+                              <div className="grid grid-cols-2 gap-2.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setSides('Single')}
+                                  className={`py-2.5 px-3 rounded-[14px] border text-left transition-all cursor-pointer ${
+                                    sides === 'Single'
+                                      ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                      : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                  }`}
+                                >
+                                  <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                    Single side
+                                  </div>
+                                  <div className="text-[11px] font-sans text-neutral-600">
+                                    One-sided sheet
+                                  </div>
+                                </button>
+
+                                <button
+                                  type="button"
+                                  onClick={() => setSides('Double')}
+                                  className={`py-2.5 px-3 rounded-[14px] border text-left transition-all cursor-pointer ${
+                                    sides === 'Double'
+                                      ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
+                                      : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
+                                  }`}
+                                >
+                                  <div className="text-xs font-sans font-bold text-[#0F1115]">
+                                    Front &amp; back
+                                  </div>
+                                  <div className="text-[11px] font-sans text-neutral-600">
+                                    Both sides printed
+                                  </div>
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Paper GSM & Stapling */}
+                            <div className="grid grid-cols-2 gap-2.5">
+                              <div className="space-y-1.5">
+                                <label className="text-xs font-sans font-bold text-[#0F1115]">
+                                  Paper stock
+                                </label>
+                                <select
+                                  value={paperGsm}
+                                  onChange={(e) => setPaperGsm(e.target.value)}
+                                  className="w-full h-9 px-2.5 rounded-[12px] bg-[#FAF9F6] border border-black/15 text-xs font-sans font-medium text-[#0F1115] focus:outline-none focus:border-[#D93200]"
+                                >
+                                  <option value="Standard 75 GSM">Standard 75 GSM</option>
+                                  <option value="Executive 100 GSM Bond">Executive 100 GSM Bond (+₹1)</option>
+                                </select>
+                              </div>
+
+                              <div className="space-y-1.5">
+                                <label className="text-xs font-sans font-bold text-[#0F1115]">
+                                  Finishing / Staple
+                                </label>
+                                <select
+                                  value={finishingAddon}
+                                  onChange={(e) => setFinishingAddon(e.target.value)}
+                                  className="w-full h-9 px-2.5 rounded-[12px] bg-[#FAF9F6] border border-black/15 text-xs font-sans font-medium text-[#0F1115] focus:outline-none focus:border-[#D93200]"
+                                >
+                                  <option value="None">None (Loose sheets)</option>
+                                  <option value="Corner Staple">Corner Staple (+₹2)</option>
+                                  <option value="2-Hole Punch">2-Hole Ring Punch</option>
+                                </select>
+                              </div>
+                            </div>
+
+                            {/* Short Description (Optional) */}
+                            <div className="space-y-1.5 pt-1 border-t border-black/10">
+                              <label className="text-xs font-sans font-bold text-[#0F1115] flex items-center justify-between">
+                                <span>Short Description / Instructions</span>
+                                <span className="text-[10px] font-normal text-neutral-500 font-mono">(Optional)</span>
+                              </label>
+                              <textarea
+                                rows={2}
+                                value={customerInstructions}
+                                onChange={(e) => setCustomerInstructions(e.target.value)}
+                                placeholder="e.g. Staple top-left corner, print only odd pages, or special notes"
+                                className="w-full p-2.5 rounded-[14px] bg-[#FAF9F6] border border-black/15 focus:border-[#D93200] focus:ring-1 focus:ring-[#D93200] text-xs font-sans text-[#0F1115] placeholder:text-neutral-400 resize-none transition-all"
+                              />
+                            </div>
                           </div>
-                          <div className="grid grid-cols-3 gap-2">
-                            {[
-                              { value: 'None', label: 'No binding', fee: 'Loose' },
-                              { value: 'Spiral Binding', label: 'Spiral binding', fee: '+₹25' },
-                              { value: 'Soft Binding', label: 'Soft binding', fee: '+₹35' },
-                            ].map((opt) => (
-                              <button
-                                key={opt.value}
-                                type="button"
-                                onClick={() => setBindingType(opt.value)}
-                                className={`py-2.5 px-2.5 rounded-[14px] border text-left transition-all cursor-pointer ${
-                                  bindingType === opt.value
-                                    ? 'border-2 border-[#D93200] bg-[#FDE09B]/45'
-                                    : 'border-black/15 bg-[#FAF9F6] hover:border-black/40'
-                                }`}
-                              >
-                                <div className="text-xs font-sans font-bold text-[#0F1115] truncate">
-                                  {opt.label}
-                                </div>
-                                <div className="text-[11px] font-sans text-neutral-600 tabular-nums">
-                                  {opt.fee}
-                                </div>
-                              </button>
-                            ))}
-                          </div>
-                        </div>
-                      </div>
+                        );
+                      })()}
                     </div>
                   ) : printCategory === 'photos' ? (
                     /* PHOTOS SECTION: MATCHES UPLOADED REFERENCE (GALLERY PREVIEW + EDIT + COPIES + PRINT SIZE GRID) */
@@ -3998,11 +4507,26 @@ export function App() {
                 <div className="rounded-[18px] bg-[#FDE09B] p-4 border border-black/15 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shrink-0">
                   <div>
                     <div className="text-xs font-sans font-semibold text-neutral-800 tabular-nums">
-                      {printCategory === 'documents'
-                        ? `Total ${pageCount * copies} ${pageCount * copies === 1 ? 'page' : 'pages'}`
-                        : printCategory === 'passport'
-                        ? `Total ${passportSetCount * Math.max(1, files.length)} photos`
-                        : `Total ${Math.max(1, files.length) * copies} ${Math.max(1, files.length) * copies === 1 ? 'photo' : 'photos'}`}
+                      {(() => {
+                        const svcName = (selectedShopService?.name || '').toLowerCase();
+                        const svcCat = (selectedShopService?.category || '').toLowerCase();
+                        const isBinding = svcCat === 'binding' || svcName.includes('bind') || svcName.includes('thesis');
+                        const isPoster = svcCat === 'banner' || svcName.includes('poster') || svcName.includes('banner');
+
+                        if (isBinding) {
+                          return `Total ${copies} ${copies === 1 ? 'bound book' : 'bound books'} (${pageCount * copies} pages)`;
+                        }
+                        if (isPoster) {
+                          return `Total ${copies} ${copies === 1 ? 'poster print' : 'poster prints'}`;
+                        }
+                        if (printCategory === 'passport') {
+                          return `Total ${passportSetCount * Math.max(1, files.length)} photos`;
+                        }
+                        if (printCategory === 'photos') {
+                          return `Total ${Math.max(1, files.length) * copies} ${Math.max(1, files.length) * copies === 1 ? 'photo' : 'photos'}`;
+                        }
+                        return `Total ${pageCount * copies} ${pageCount * copies === 1 ? 'page' : 'pages'}`;
+                      })()}
                     </div>
                     <div className="text-2xl font-sans font-bold tabular-nums text-[#0F1115]">
                       ₹{computeEstimatedPrice().toFixed(2).replace(/\.00$/, '')}
