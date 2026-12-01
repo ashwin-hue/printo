@@ -1846,10 +1846,7 @@ export function App() {
           </div>
           <div>
             <span className="font-serif font-black text-base tracking-tight text-[#0F1115]">
-              PrinRox
-            </span>
-            <span className="hidden sm:inline-block text-[11px] font-mono text-neutral-500 ml-2">
-              Campus Print Marketplace
+              Prinrox
             </span>
           </div>
         </div>

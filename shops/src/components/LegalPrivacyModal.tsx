@@ -48,7 +48,7 @@ export const LegalPrivacyModal: React.FC<LegalPrivacyModalProps> = ({
               </div>
               <div>
                 <h2 className="font-serif font-black text-lg text-white">
-                  PrinRox Legal, Privacy & Compliance Hub
+                  Prinrox Legal, Privacy & Compliance Hub
                 </h2>
                 <div className="text-[11px] text-neutral-400">
                   Compliant with India Digital Personal Data Protection (DPDP) Act, 2023
@@ -168,11 +168,11 @@ function PrivacyPolicyContent({ onOpenCookiePreferences }: { onOpenCookiePrefere
     <article className="space-y-4">
       <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-bold text-white font-serif">PrinRox Privacy Policy</span>
+          <span className="text-sm font-bold text-white font-serif">Prinrox Privacy Policy</span>
           <span className="text-[10px] font-mono text-neutral-400">Effective Date: November 2026</span>
         </div>
         <p className="text-[11px] text-neutral-400">
-          This policy describes how PrinRox (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;) collects, processes, and protects your personal data in accordance with the <strong>Digital Personal Data Protection (DPDP) Act, 2023</strong> of India.
+          This policy describes how Prinrox (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;) collects, processes, and protects your personal data in accordance with the <strong>Digital Personal Data Protection (DPDP) Act, 2023</strong> of India.
         </p>
       </div>
 
@@ -197,7 +197,7 @@ function PrivacyPolicyContent({ onOpenCookiePreferences }: { onOpenCookiePrefere
             <strong>Location Coordinates:</strong> When you permit location access, your latitude and longitude are calculated in your browser solely to calculate distances to nearby campus print shops. We do not track background user movements.
           </li>
           <li>
-            <strong>Payment Reference:</strong> Transaction status, total payable, and optional UPI reference IDs. PrinRox does not store payment card CVVs or bank PINs.
+            <strong>Payment Reference:</strong> Transaction status, total payable, and optional UPI reference IDs. Prinrox does not store payment card CVVs or bank PINs.
           </li>
         </ul>
       </section>
@@ -272,7 +272,7 @@ function CookiePolicyContent({ onOpenCookiePreferences }: { onOpenCookiePreferen
     <article className="space-y-4">
       <div className="p-4 rounded-2xl bg-white/[0.03] border border-white/10 space-y-1.5">
         <div className="flex items-center justify-between">
-          <span className="text-sm font-bold text-white font-serif">PrinRox Cookie Policy</span>
+          <span className="text-sm font-bold text-white font-serif">Prinrox Cookie Policy</span>
           <span className="text-[10px] font-mono text-neutral-400">Version 1.0</span>
         </div>
         <p className="text-[11px] text-neutral-400">
@@ -367,7 +367,7 @@ function TermsContent() {
           <span className="text-[10px] font-mono text-neutral-400">Updated: Nov 2026</span>
         </div>
         <p className="text-[11px] text-neutral-400">
-          Governs your usage of PrinRox Customer App and PrinRox Store Portal in India.
+          Governs your usage of Prinrox Customer App and Prinrox Store Portal in India.
         </p>
       </div>
 
@@ -376,7 +376,7 @@ function TermsContent() {
           1. Platform Role & Marketplace Model
         </h4>
         <p>
-          PrinRox is a technology platform connecting campus print customers with independent printing shops. PrinRox provides order queue management, document dispatch, and status tracking. Each print shop operates as an independent business responsible for print hardware, paper stock, and physical binding.
+          Prinrox is a technology platform connecting campus print customers with independent printing shops. Prinrox provides order queue management, document dispatch, and status tracking. Each print shop operates as an independent business responsible for print hardware, paper stock, and physical binding.
         </p>
       </section>
 
@@ -385,7 +385,7 @@ function TermsContent() {
           2. Customer Uploaded Content & Copyright
         </h4>
         <p>
-          You warrant that you own or possess legal license/permission for all documents, notes, books, and images submitted for printing. You agree not to upload defamatory, pirated, or legally prohibited content. You agree to indemnify PrinRox and the printing shop against copyright infringement claims arising from your uploads.
+          You warrant that you own or possess legal license/permission for all documents, notes, books, and images submitted for printing. You agree not to upload defamatory, pirated, or legally prohibited content. You agree to indemnify Prinrox and the printing shop against copyright infringement claims arising from your uploads.
         </p>
       </section>
 
@@ -394,7 +394,7 @@ function TermsContent() {
           3. Direct Payments to Shops & Pricing
         </h4>
         <p>
-          All service charges, rush fees, and delivery charges displayed are calculated based on the respective shop&apos;s active pricing configuration. Payment is made directly to the print shop counter via UPI QR or cash. PrinRox does not act as an escrow agent.
+          All service charges, rush fees, and delivery charges displayed are calculated based on the respective shop&apos;s active pricing configuration. Payment is made directly to the print shop counter via UPI QR or cash. Prinrox does not act as an escrow agent.
         </p>
       </section>
 
@@ -412,7 +412,7 @@ function TermsContent() {
           5. Limitation of Liability & Indian Jurisdiction
         </h4>
         <p>
-          PrinRox shall not be liable for shop machine jams, paper misfeeds, or minor ink tone variations. These Terms are governed by the laws of India. Any disputes shall be subject to the exclusive jurisdiction of the competent courts in Bengaluru, Karnataka.
+          Prinrox shall not be liable for shop machine jams, paper misfeeds, or minor ink tone variations. These Terms are governed by the laws of India. Any disputes shall be subject to the exclusive jurisdiction of the competent courts in Bengaluru, Karnataka.
         </p>
       </section>
     </article>
@@ -492,7 +492,7 @@ function DataRetentionContent() {
           <span>Automated Daily Purge Jobs</span>
         </div>
         <p className="text-[11px] text-neutral-400 leading-relaxed">
-          PrinRox runs continuous background cleanups that inspect timestamps on completed and cancelled orders, purging expired files and removing unreferenced storage blobs automatically.
+          Prinrox runs continuous background cleanups that inspect timestamps on completed and cancelled orders, purging expired files and removing unreferenced storage blobs automatically.
         </p>
       </div>
     </article>

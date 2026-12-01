@@ -103,7 +103,7 @@ export const CookiePreferencesModal: React.FC<CookiePreferencesModalProps> = ({
                 Cookie & Tracking Preferences
               </h3>
               <div className="text-[11px] text-neutral-400">
-                Control how PrinRox stores preferences and diagnostic cookies
+                Control how Prinrox stores preferences and diagnostic cookies
               </div>
             </div>
           </div>

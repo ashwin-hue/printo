@@ -70,7 +70,7 @@ export const CookieConsentBanner: React.FC<CookieConsentBannerProps> = ({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center justify-between gap-2">
               <h4 className="font-serif font-black text-sm text-[#0F1115]">
-                Your Privacy Choices on PrinRox
+                Your Privacy Choices on Prinrox
               </h4>
               <button
                 type="button"

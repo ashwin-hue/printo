@@ -255,7 +255,7 @@ export async function exportUserData(userId: string): Promise<{
   }
 
   const exportPayload = {
-    platform: 'PrinRox Campus Printing Marketplace',
+    platform: 'Prinrox',
     compliance_framework: 'Digital Personal Data Protection Act (DPDP), 2023',
     generated_at: new Date().toISOString(),
     account: profileData || { id: userId },
